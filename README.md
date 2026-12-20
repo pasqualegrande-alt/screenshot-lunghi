@@ -3,7 +3,8 @@
 Web app che unisce più screenshot dell'iPhone, o una registrazione dello schermo, in un'unica immagine verticale.
 
 - Riconosce da sola l'ordine, le parti sovrapposte e le barre fisse (barra di stato, intestazioni, barre in basso).
-- Le giunzioni si correggono trascinando col dito, con le due immagini sovrapposte in trasparenza.
+- Le giunzioni si correggono trascinando col dito, con le due immagini sovrapposte in trasparenza; le frecce ▲ ▼ ◀ ▶ spostano di un pixel (tenute premute scorrono sempre più veloci).
+- Screenshot presi dal monitor spostati di lato o di larghezza diversa: lo spostamento laterale viene trovato da solo e il risultato viene tagliato alla parte comune.
 - Ritaglio di intestazioni e barre che si ripetono (per esempio la barra con il nome del contatto nelle chat): automatico, oppure a mano con le linee da trascinare e la lente d'ingrandimento.
 - Le immagini vengono elaborate sul telefono e non vengono caricate su nessun server.
 

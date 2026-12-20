@@ -119,6 +119,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-off
 .edGrip{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:var(--acc);color:#fff;border-radius:22px;padding:10px 6px;font:700 13px "Red Hat Text",sans-serif;pointer-events:none;writing-mode:vertical-rl;letter-spacing:.02em;box-shadow:0 2px 10px #0004}
 .edCtl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .edCtl div{display:flex;gap:6px;flex-wrap:wrap}
+.edCtl .edPad{display:grid;grid-template-columns:repeat(2,44px);gap:6px}
 .sq{min-width:44px;height:44px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;font:700 18px "Red Hat Text",sans-serif;cursor:pointer}
 .sq:disabled{opacity:.35}
 .sq{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -232,10 +233,10 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-off
 <div class="sheet" id="ed" hidden role="dialog" aria-modal="true" aria-labelledby="edT">
 <div class="sheetIn">
 <div class="edHead"><h2 id="edT">Giunzione</h2><span id="edInfo"></span></div>
-<p class="hint">Trascina in su o in giù finché il testo nella fascia rosa è nitido, senza scritte doppie. Le frecce: un tocco sposta di un pixel, tenendole premute scorre sempre più veloce.</p>
+<p class="hint">Trascina in su o in giù finché il testo nella fascia rosa è nitido, senza scritte doppie. Con ◀ ▶ correggi gli screenshot spostati di lato. Le frecce: un tocco sposta di un pixel, tenendole premute scorre sempre più veloce.</p>
 <div class="edView"><canvas id="ec" aria-label="Allineamento delle due immagini"></canvas><span class="edGrip">trascina ↕</span></div>
 <div class="edCtl">
-<div><button class="sq" id="edUp" aria-label="Sposta su di 1 pixel">▲</button><button class="sq" id="edDn" aria-label="Sposta giù di 1 pixel">▼</button><button class="btn alt" id="edAuto">Automatico</button><button class="btn alt" id="edCrop">✂ Ritaglia</button></div>
+<div class="edPad"><button class="sq" id="edUp" aria-label="Sposta su di 1 pixel">▲</button><button class="sq" id="edDn" aria-label="Sposta giù di 1 pixel">▼</button><button class="sq" id="edLf" aria-label="Sposta a sinistra di 1 pixel">◀</button><button class="sq" id="edRt" aria-label="Sposta a destra di 1 pixel">▶</button></div><div><button class="btn alt" id="edAuto">Automatico</button><button class="btn alt" id="edCrop">✂ Ritaglia</button></div>
 <div><button class="sq" id="edPrev" aria-label="Giunzione precedente">‹</button><button class="sq" id="edNext" aria-label="Giunzione successiva">›</button><button class="btn alt" id="edCancel">Annulla</button><button class="btn" id="edOk">Fatto</button></div>
 </div>
 </div>
@@ -351,6 +352,11 @@ function makeSig(src, w, h) {
 
 function normalize(src, w, h, W) {
   if (w === W) return { src, w, h };
+  if (Math.abs(w - W) / W < 0.12) {           // ritagli dal monitor un po' diversi: stessa scala, bordo bianco o tagliato
+    const c = document.createElement('canvas'); c.width = W; c.height = h;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, h); x.drawImage(src, 0, 0);
+    return { src: c, w: W, h, rw: Math.min(w, W) };   // rw: larghezza reale, il resto è riempimento
+  }
   const H = Math.round(h * W / w);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   c.getContext('2d').drawImage(src, 0, 0, W, H);
@@ -358,10 +364,34 @@ function normalize(src, w, h, W) {
 }
 
 /* ---------- confronto tra due immagini ---------- */
-function rowDiff(A, ya, B, yb, cs) {
-  let d = 0; const oa = ya * SW, ob = yb * SW;
-  for (let x = 0; x < SW; x += cs) d += Math.abs(A[oa + x] - B[ob + x]);
-  return d * cs / SW;
+// db: spostamento laterale in colonne della firma; la colonna x di A corrisponde alla colonna x - db di B
+function rowDiff(A, ya, B, yb, cs, db = 0) {
+  let d = 0, n = 0; const oa = ya * SW, ob = yb * SW;
+  for (let x = Math.max(0, db); x < Math.min(SW, SW + db); x += cs) { d += Math.abs(A[oa + x] - B[ob + x - db]); n++; }
+  return n ? d / n : 99;
+}
+// righe a piena risoluzione in grigio, per rifinire lo spostamento laterale al pixel
+const rowCv = document.createElement('canvas'), rowCx = rowCv.getContext('2d', { willReadFrequently: true });
+function grayRow(img, y) {
+  if (rowCv.width !== img.w) rowCv.width = img.w; rowCv.height = 1;
+  rowCx.drawImage(img.src, 0, y, img.w, 1, 0, 0, img.w, 1);
+  const d = rowCx.getImageData(0, 0, img.w, 1).data, g = new Float32Array(img.w);
+  for (let i = 0; i < img.w; i++) g[i] = d[i * 4] * .3 + d[i * 4 + 1] * .6 + d[i * 4 + 2] * .1;
+  return g;
+}
+function refineDx(a, b, s, db, rows, lo, hi) {
+  const binW = a.w / SW, dx0 = Math.round(db * binW), span = Math.ceil(binW) + 2;
+  const r = rows.filter(y => y >= lo && y < hi); const pick = [];
+  for (let i = 0; i < r.length && pick.length < 24; i += Math.max(1, Math.floor(r.length / 24))) pick.push(r[i]);
+  if (!pick.length) return dx0;
+  const A = pick.map(y => grayRow(a, y)), B = pick.map(y => grayRow(b, y - s));
+  let best = dx0, bc = Infinity;
+  for (let dx = dx0 - span; dx <= dx0 + span; dx++) {
+    let c = 0, n = 0;
+    for (let k = 0; k < A.length; k++) for (let x = Math.max(0, dx); x < Math.min(a.w, b.w + dx); x += 2) { c += Math.abs(A[k][x] - B[k][x - dx]); n++; }
+    if (n && c / n < bc) { bc = c / n; best = dx; }
+  }
+  return best;
 }
 
 function bars(a, b) {
@@ -375,7 +405,7 @@ function range(a, b, s, hdr, ftr) {
   return { lo: hdr + s, hi: Math.min(a.h - ftr, b.h - ftr + s) };
 }
 
-function scoreAt(a, b, s, hdr, ftr, rows, cs, cap) {
+function scoreAt(a, b, s, hdr, ftr, rows, cs, cap, db = 0) {
   const { lo, hi } = range(a, b, s, hdr, ftr);
   if (hi - lo < 8) return null;
   // righe informative di A nell'intervallo
@@ -383,7 +413,7 @@ function scoreAt(a, b, s, hdr, ftr, rows, cs, cap) {
   const n = i1 - i0; if (n < 12) return null;
   const step = Math.max(1, Math.floor(n / cap));
   let sum = 0, cnt = 0;
-  for (let i = i0; i < i1; i += step) { const y = rows[i]; sum += Math.min(40, rowDiff(a.sig, y, b.sig, y - s, cs)); cnt++; }
+  for (let i = i0; i < i1; i += step) { const y = rows[i]; sum += Math.min(40, rowDiff(a.sig, y, b.sig, y - s, cs, db)); cnt++; }
   return { score: sum / cnt, cnt, adj: sum / cnt + 30 / Math.sqrt(cnt) };
 }
 function lowerBound(arr, v) { let l = 0, h = arr.length; while (l < h) { const m = (l + h) >> 1; if (arr[m] < v) l = m + 1; else h = m; } return l; }
@@ -397,38 +427,53 @@ function match(a, b, noCrop) {
   const maxS = a.h - ftr - hdr - minL;
   const noOverlap = Math.max(1, a.h - ftr - hdr);
   if (rows.length < 6 || maxS < 2) return { s: noOverlap, score: 99, hdr, ftr, q: 'none' };
-  const cands = [];
-  for (let s = 2; s <= maxS; s++) {
-    const r = scoreAt(a, b, s, hdr, ftr, rows, 2, 120);
-    if (!r) continue;
-    cands.push([r.adj, s, r.score]);
-  }
-  cands.sort((p, q) => p[0] - q[0]);
-  const picked = [];
-  for (const c of cands) { if (picked.every(p => Math.abs(p[1] - c[1]) > 6)) picked.push(c); if (picked.length >= 12) break; }
-  let best = null;
-  for (const [, s0] of picked) {
-    for (let s = Math.max(1, s0 - 2); s <= s0 + 2; s++) {
-      const r = scoreAt(a, b, s, hdr, ftr, rows, 1, 700);
-      if (r && (!best || r.adj < best.adj)) best = { ...r, s };
+  const search = (db, sStep, cap) => {
+    const cands = [];
+    for (let s = 2; s <= maxS; s += sStep) {
+      const r = scoreAt(a, b, s, hdr, ftr, rows, 2, cap, db);
+      if (!r) continue;
+      cands.push([r.adj, s, r.score]);
+    }
+    cands.sort((p, q) => p[0] - q[0]);
+    const picked = [];
+    for (const c of cands) { if (picked.every(p => Math.abs(p[1] - c[1]) > 6)) picked.push(c); if (picked.length >= 12) break; }
+    let best = null;
+    for (const [, s0] of picked) {
+      for (let s = Math.max(1, s0 - sStep - 1); s <= s0 + sStep + 1; s++) {
+        const r = scoreAt(a, b, s, hdr, ftr, rows, 1, 700, db);
+        if (r && (!best || r.adj < best.adj)) best = { ...r, s };
+      }
+    }
+    return { best, cands, db };
+  };
+  let res = search(0, 1, 120);
+  // screenshot presi dal monitor, spostati di lato: si prova anche qualche colonna a destra e a sinistra
+  if (!res.best || res.best.score >= 6) {
+    for (const db of [-1, 1, -2, 2, -3, 3, -4, 4]) {
+      const r = search(db, 3, 60);
+      if (r.best && (!res.best || r.best.score < res.best.score * 0.75)) res = r;
     }
   }
+  const { best, cands, db } = res;
   // quanto la posizione migliore si stacca dalle altre (sfondi fermi, barre semitrasparenti)
   const sc = cands.map(c => c[2]).sort((x, y) => x - y), med = sc[sc.length >> 1] || 99;
   const ratio = best ? best.score / med : 1;
   const q = !best ? 'none' : best.score < 6 ? 'ok' : (best.score <= 14 && ratio < 0.6) || ratio < 0.45 ? 'check' : 'none';
-  if (q === 'none') return { s: noOverlap, score: best ? best.score : 99, hdr, ftr, q, ratio, bs: best ? best.s : 0 };
-  return { s: best.s, score: best.score, hdr, ftr, q, ratio, bs: best.s };
+  if (q === 'none') return { s: noOverlap, score: best ? best.score : 99, hdr, ftr, q, ratio, bs: best ? best.s : 0, dx: 0 };
+  const rg = range(a, b, best.s, hdr, ftr);
+  const dx = db ? refineDx(a, b, best.s, db, rows, rg.lo, rg.hi) : 0;
+  return { s: best.s, score: best.score, hdr, ftr, q, ratio, bs: best.s, dx };
 }
 
 /* ---------- segmenti da comporre ---------- */
 // taglia su una riga vuota e identica nelle due immagini, vicino al centro della sovrapposizione
-function bestCut(a, b, s, lo, hi) {
+function bestCut(a, b, s, lo, hi, dx = 0) {
+  const db = Math.round(dx * SW / a.w);
   const mid = (lo + hi) / 2; let best = Math.round(mid), bc = Infinity;
   const m = Math.max(lo, lo + 4), n = Math.min(hi, hi - 4);
   for (let y = m; y < n; y++) {
     const yb = y - s; if (yb < 0 || yb >= b.h) continue;
-    const c = a.tex[y] * 4 + b.tex[yb] * 4 + rowDiff(a.sig, y, b.sig, yb, 1) * 2 + Math.abs(y - mid) / (hi - lo + 1);
+    const c = a.tex[y] * 4 + b.tex[yb] * 4 + rowDiff(a.sig, y, b.sig, yb, 1, db) * 2 + Math.abs(y - mid) / (hi - lo + 1);
     if (c < bc) { bc = c; best = y; }
   }
   return best;
@@ -436,6 +481,9 @@ function bestCut(a, b, s, lo, hi) {
 
 function segments() {
   const segs = []; let top = 0;
+  // posizione orizzontale di ogni immagine: somma degli spostamenti laterali delle giunzioni precedenti
+  const X = [0]; for (let i = 0; i < items.length - 1; i++) X.push(X[i] + ((joins[i] && joins[i].dx) || 0));
+  const maxX = Math.max(...X), right = Math.min(...items.map((it, i) => X[i] + (it.rw || it.w)));
   for (let i = 0; i < items.length; i++) {
     const a = items[i];
     let bot = a.h, nextTop = 0;
@@ -443,28 +491,28 @@ function segments() {
       const j = joins[i], b = items[i + 1];
       const hdr = j.hdr, ftr = j.ftr;
       const { lo, hi } = range(a, b, j.s, hdr, ftr);
-      let cut = lo < hi ? bestCut(a, b, j.s, lo, hi) : a.h - ftr;
+      let cut = lo < hi ? bestCut(a, b, j.s, lo, hi, j.dx || 0) : a.h - ftr;
       cut = Math.min(a.h, Math.max(top + 1, cut));
       bot = cut; nextTop = Math.max(0, Math.min(b.h - 1, cut - j.s));
     }
-    segs.push({ i, sy: top, sh: Math.max(0, bot - top) });
+    segs.push({ i, sy: top, sh: Math.max(0, bot - top), sx: maxX - X[i] });
     top = nextTop;
   }
+  segs.outW = Math.max(1, right - maxX);   // larghezza comune a tutte le immagini
   return segs;
 }
 
 /* ---------- anteprima ---------- */
 function drawPreview() {
   if (!items.length) return;
-  const W = items[0].w, pw = Math.min(420, W), k = pw / W;
-  const segs = segments();
+  const segs = segments(), W = segs.outW, pw = Math.min(420, W), k = pw / W;
   const total = segs.reduce((t, s) => t + s.sh, 0);
   const pc = $('pc'); pc.width = pw; pc.height = Math.max(1, Math.round(total * k));
   const x = pc.getContext('2d');
   let y = 0;
   const prev = $('pw'); prev.querySelectorAll('.mark').forEach(m => m.remove());
   segs.forEach((s, n) => {
-    if (s.sh > 0) x.drawImage(items[s.i].src, 0, s.sy, W, s.sh, 0, Math.round(y * k), pw, Math.ceil(s.sh * k));
+    if (s.sh > 0) x.drawImage(items[s.i].src, s.sx, s.sy, W, s.sh, 0, Math.round(y * k), pw, Math.ceil(s.sh * k));
     y += s.sh;
     if (n < segs.length - 1) {
       const m = document.createElement('div'); m.className = 'mark';
@@ -479,14 +527,14 @@ function drawPreview() {
 }
 
 function joinLabel(j) {
-  if (j.s !== j.auto) return ['corretta a mano', 'ok'];
+  if (j.s !== j.auto || (j.dx || 0) !== (j.dxAuto || 0)) return ['corretta a mano', 'ok'];
   return j.q === 'ok' ? ['trovata', 'ok'] : j.q === 'check' ? ['da verificare', 'warn'] : ['nessuna sovrapposizione', 'warn'];
 }
 
 // disegna, nel canvas c, la zona di giunzione i così come apparirà nel risultato
 function drawSeam(c, i, span) {
   const segs = segments(), a = items[i], b = items[i + 1], sa = segs[i], sb = segs[i + 1];
-  const W = a.w, cut = sa.sy + sa.sh, bTop = sb.sy;
+  const W = segs.outW, cut = sa.sy + sa.sh, bTop = sb.sy;
   const dpr = devicePixelRatio || 1, cw = c.clientWidth, ch = c.clientHeight;
   c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr);
   const x = c.getContext('2d');
@@ -494,8 +542,8 @@ function drawSeam(c, i, span) {
   const srcW = W * 0.55, k = c.width / srcW, rows = c.height / k, half = rows / 2;
   const a0 = Math.max(sa.sy, cut - half), b1 = Math.min(b.h, bTop + half);
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-  if (cut > a0) x.drawImage(a.src, 0, a0, srcW, cut - a0, 0, (half - (cut - a0)) * k, c.width, (cut - a0) * k);
-  if (b1 > bTop) x.drawImage(b.src, 0, bTop, srcW, b1 - bTop, 0, half * k, c.width, (b1 - bTop) * k);
+  if (cut > a0) x.drawImage(a.src, sa.sx, a0, srcW, cut - a0, 0, (half - (cut - a0)) * k, c.width, (cut - a0) * k);
+  if (b1 > bTop) x.drawImage(b.src, sb.sx, bTop, srcW, b1 - bTop, 0, half * k, c.width, (b1 - bTop) * k);
   x.strokeStyle = '#e0115f'; x.lineWidth = 2 * dpr; x.setLineDash([6 * dpr, 4 * dpr]);
   x.beginPath(); x.moveTo(0, half * k); x.lineTo(c.width, half * k); x.stroke();
 }
@@ -531,7 +579,7 @@ const ed = { i: 0, orig: 0, center: 0, drag: null };
 function edBars(j) { return { hdr: j.hdr, ftr: j.ftr }; }
 
 function openEd(i) {
-  ed.i = i; ed.orig = joins[i].s;
+  ed.i = i; ed.orig = joins[i].s; ed.origDx = joins[i].dx || 0;
   const a = items[i], j = joins[i], { hdr, ftr } = edBars(j);
   const aEnd = a.h - ftr, bStart = hdr + j.s;
   ed.center = bStart < aEnd ? (bStart + aEnd) / 2 : aEnd;
@@ -541,13 +589,18 @@ function openEd(i) {
   edDraw(); $('edOk').focus({ preventScroll: true });
 }
 function closeEd(keep) {
-  if (!keep) joins[ed.i].s = ed.orig;
+  if (!keep) { joins[ed.i].s = ed.orig; joins[ed.i].dx = ed.origDx; }
   $('ed').hidden = true;
   drawPreview(); jnLabel(); if (pane === 'jn') renderJoins();
 }
 function edSet(v) {
   const j = joins[ed.i];
   j.s = Math.max(0, Math.min(items[ed.i].h, Math.round(v)));
+  if (!ed.raf) ed.raf = requestAnimationFrame(() => { ed.raf = 0; edDraw(); });
+}
+function edSetX(v) {
+  const j = joins[ed.i], lim = Math.round(items[ed.i].w * 0.25);
+  j.dx = Math.max(-lim, Math.min(lim, Math.round(v)));
   if (!ed.raf) ed.raf = requestAnimationFrame(() => { ed.raf = 0; edDraw(); });
 }
 function edDraw() {
@@ -558,24 +611,27 @@ function edDraw() {
   const x = c.getContext('2d'), sc = a.w / cw, V = ch * sc, top = ed.center - V / 2, k = c.width / a.w;
   x.globalAlpha = 1; x.fillStyle = '#9aa3b8'; x.fillRect(0, 0, c.width, c.height);
   // img disegnata alle coordinate di A: riga r di img a coordinata r + off
-  const blit = (img, off, y0, y1, al) => {
+  const blit = (img, off, y0, y1, al, dx = 0) => {
     y0 = Math.max(y0, top, off); y1 = Math.min(y1, top + V, off + img.h);
     if (y1 <= y0) return;
     x.globalAlpha = al;
-    x.drawImage(img.src, 0, y0 - off, img.w, y1 - y0, 0, (y0 - top) * k, c.width, (y1 - y0) * k);
+    x.drawImage(img.src, 0, y0 - off, img.w, y1 - y0, dx * k, (y0 - top) * k, c.width, (y1 - y0) * k);
   };
+  const dx = j.dx || 0;
   const aEnd = a.h - ftr, bStart = hdr + j.s;
   blit(a, 0, -1e9, aEnd, 1);
-  blit(b, j.s, bStart, aEnd, 0.5);
-  blit(b, j.s, Math.max(bStart, aEnd), 1e9, 1);
+  blit(b, j.s, bStart, aEnd, 0.5, dx);
+  blit(b, j.s, Math.max(bStart, aEnd), 1e9, 1, dx);
   x.globalAlpha = 1;
   if (bStart < aEnd) {
     const y0 = Math.max(0, (bStart - top) * k), y1 = Math.min(c.height, (aEnd - top) * k);
     x.fillStyle = '#e0115f'; x.fillRect(0, y0, 6 * dpr, y1 - y0); x.fillRect(c.width - 6 * dpr, y0, 6 * dpr, y1 - y0);
   }
-  const d = j.s - j.auto;
-  $('edInfo').textContent = d === 0 ? 'Posizione automatica' : `${d > 0 ? 'Giù' : 'Su'} di ${Math.abs(d)} px rispetto all'automatico`;
-  $('edAuto').disabled = d === 0;
+  const d = j.s - j.auto, d2 = dx - (j.dxAuto || 0), parts = [];
+  if (d) parts.push(`${d > 0 ? 'giù' : 'su'} di ${Math.abs(d)} px`);
+  if (d2) parts.push(`${d2 > 0 ? 'a destra' : 'a sinistra'} di ${Math.abs(d2)} px`);
+  $('edInfo').textContent = parts.length ? 'Spostata ' + parts.join(', ') : 'Posizione automatica';
+  $('edAuto').disabled = d === 0 && !d2;
 }
 {
   const c = $('ec');
@@ -584,30 +640,33 @@ function edDraw() {
   const up = () => { ed.drag = null; };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
   // tocco = 1 px; tenendo premuto scorre in continuo, con velocità che cresce in modo logaritmico
-  const holdBtn = (btn, dir) => {
+  const holdBtn = (btn, dir, axis) => {
+    const move = n => axis === 'x' ? edSetX((joins[ed.i].dx || 0) + dir * n) : edSet(joins[ed.i].s + dir * n);
     let raf = 0, t0 = 0, last = 0, acc = 0, timer = 0;
     const step = now => {
       const t = (now - t0) / 1000, dt = (now - last) / 1000; last = now;
       const v = 25 * (1 + 4 * Math.log(1 + t / 0.25));   // pixel al secondo
       acc += v * dt;
       const n = Math.floor(acc);
-      if (n) { acc -= n; edSet(joins[ed.i].s + dir * n); }
+      if (n) { acc -= n; move(n); }
       raf = requestAnimationFrame(step);
     };
     const stop = () => { clearTimeout(timer); cancelAnimationFrame(raf); raf = 0; btn.classList.remove('hold'); };
     btn.addEventListener('pointerdown', e => {
       e.preventDefault(); stop();
       try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-      edSet(joins[ed.i].s + dir);                         // primo pixel subito
+      move(1);                                            // primo pixel subito
       timer = setTimeout(() => { btn.classList.add('hold'); t0 = last = performance.now(); acc = 0; raf = requestAnimationFrame(step); }, 300);
     });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, stop));
     btn.addEventListener('contextmenu', e => e.preventDefault());
-    btn.addEventListener('click', e => { if (e.detail === 0) edSet(joins[ed.i].s + dir); }); // tastiera
+    btn.addEventListener('click', e => { if (e.detail === 0) move(1); }); // tastiera
   };
   holdBtn($('edUp'), -1);
   holdBtn($('edDn'), 1);
-  $('edAuto').onclick = () => edSet(joins[ed.i].auto);
+  holdBtn($('edLf'), -1, 'x');
+  holdBtn($('edRt'), 1, 'x');
+  $('edAuto').onclick = () => { joins[ed.i].dx = joins[ed.i].dxAuto || 0; edSet(joins[ed.i].auto); };
   $('edCancel').onclick = () => closeEd(false);
   $('edOk').onclick = () => closeEd(true);
   $('edPrev').onclick = () => { const n = ed.i - 1; closeEd(true); openEd(n); };
@@ -618,6 +677,8 @@ function edDraw() {
     if (e.key === 'Escape') closeEd(false);
     else if (e.key === 'ArrowUp') { e.preventDefault(); edSet(joins[ed.i].s - (e.shiftKey ? 10 : 1)); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); edSet(joins[ed.i].s + (e.shiftKey ? 10 : 1)); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); edSetX((joins[ed.i].dx || 0) - (e.shiftKey ? 10 : 1)); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); edSetX((joins[ed.i].dx || 0) + (e.shiftKey ? 10 : 1)); }
   });
   addEventListener('resize', () => { if (!$('ed').hidden) edDraw(); });
 }
@@ -724,7 +785,7 @@ async function rebuild() {
     status(`Cerco la sovrapposizione ${i + 1} di ${items.length - 1}…`, i / Math.max(1, items.length - 1));
     await tick();
     const m = match(items[i], items[i + 1]);
-    joins.push({ ...m, auto: m.s });
+    joins.push({ ...m, auto: m.s, dx: m.dx || 0, dxAuto: m.dx || 0 });
   }
   drawPreview();
   jnLabel();
@@ -824,7 +885,7 @@ async function encodeBigPng(segs, W, total) {
   for (const s of segs) {
     for (let y0 = 0; y0 < s.sh; y0 += 1024) {
       const h = Math.min(1024, s.sh - y0);
-      c.height = h; x.drawImage(items[s.i].src, 0, s.sy + y0, W, h, 0, 0, W, h);
+      c.height = h; x.drawImage(items[s.i].src, s.sx, s.sy + y0, W, h, 0, 0, W, h);
       const d = x.getImageData(0, 0, W, h).data;
       const buf = new Uint8Array(h * L);
       for (let y = 0; y < h; y++) {
@@ -851,13 +912,13 @@ $('exportBtn').onclick = async () => {
   const btn = $('exportBtn'); btn.disabled = true;
   try {
     const segs = segments().filter(s => s.sh > 0);
-    const W = items[0].w, total = segs.reduce((t, s) => t + s.sh, 0);
+    const W = segments().outW, total = segs.reduce((t, s) => t + s.sh, 0);
     status('Creo l\'immagine…', 0); await tick();
     let blob;
     if (W * total <= MAXCANVAS) {
       const c = document.createElement('canvas'); c.width = W; c.height = total;
       const x = c.getContext('2d'); let y = 0;
-      for (const s of segs) { x.drawImage(items[s.i].src, 0, s.sy, W, s.sh, 0, y, W, s.sh); y += s.sh; }
+      for (const s of segs) { x.drawImage(items[s.i].src, s.sx, s.sy, W, s.sh, 0, y, W, s.sh); y += s.sh; }
       blob = await new Promise(r => c.toBlob(r, 'image/png'));
       c.width = c.height = 0;
     }
