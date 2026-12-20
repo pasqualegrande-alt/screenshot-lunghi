@@ -1,5 +1,5 @@
 // Cache per l'uso senza rete. Cambia VERSION a ogni aggiornamento dell'app.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const FILES = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png',
   './fonts/red-hat-display-latin-700-normal.woff2', './fonts/red-hat-display-latin-800-normal.woff2',

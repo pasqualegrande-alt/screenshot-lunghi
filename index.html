@@ -130,6 +130,9 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-off
 .crBar>div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .crInfo{color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 #crPane{grid-template-rows:auto minmax(0,1fr) auto auto auto}
+.crNav{display:flex;align-items:center;gap:8px}
+.crNav span{flex:1;text-align:center;font-size:14px;color:var(--mute);line-height:1.25}
+.crNav span b{color:var(--ink)}
 .lineSel{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px}
 .lineSel button{border:0;background:none;color:var(--ink);font:600 14px "Red Hat Text",sans-serif;min-height:38px;padding:0 12px;border-radius:9px;cursor:pointer}
 .lineSel button[aria-pressed=true]{background:var(--acc);color:#fff}
@@ -210,7 +213,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-off
 <div class="joins scrollY" id="joins"></div>
 </div>
 <div class="pane" id="crPane" hidden>
-<p class="hint">Sposta le linee rosa sulle parti che si ripetono, poi <b>Applica ritaglio</b>.</p>
+<div class="crNav"><button class="sq" id="crPrev" aria-label="Immagine precedente">‹</button><span id="crWhich"></span><button class="sq" id="crNext" aria-label="Immagine successiva">›</button></div>
 <div class="crWrap" id="crWrap"><canvas id="cc" aria-label="Ritaglio di intestazione e barra in basso"></canvas><canvas id="cl" hidden></canvas></div>
 <div class="crBar">
 <div class="lineSel" role="group" aria-label="Linea da spostare"><button id="selTop" aria-pressed="true">Intestazione</button><button id="selBot" aria-pressed="false">Barra in basso</button></div>
@@ -296,7 +299,7 @@ function go(n) {
 let pane = 'pv';
 function showPane(p) {
   if (pane === 'cr' && p !== 'cr' && crPending()) { applyCrop(p); return; }
-  if (p === 'cr' && pane !== 'cr') { draft = { ...crop }; crSel = 'top'; }
+  if (p === 'cr' && pane !== 'cr') { draft = { ...crop }; crSel = 'top'; if (crIdx < 0) crIdx = Math.min(1, items.length - 1); }
   pane = p;
   ['pv', 'jn', 'cr', 'im'].forEach(k => { $(k + 'Pane').hidden = k !== p; $(k + 'Tab').setAttribute('aria-selected', k === p); });
   if (p === 'jn') renderJoins();
@@ -972,14 +975,19 @@ $('optMarks').onchange = () => $('prev').classList.toggle('marks-off', !$('optMa
 
 /* ---------- ritaglio ---------- */
 // draft: ritaglio che si sta preparando; diventa effettivo solo con "Applica ritaglio"
-let draft = { top: 0, bot: 0, auto: true }, crSel = 'top', crDrag = null, crGeo = null, crRaf = 0, crBusy = false;
+let draft = { top: 0, bot: 0, auto: true }, crIdx = 1, crSel = 'top', crDrag = null, crGeo = null, crRaf = 0, crBusy = false;
 const crPending = () => draft.top !== crop.top || draft.bot !== crop.bot || draft.auto !== crop.auto;
 function crRedraw() { if (!crRaf) crRaf = requestAnimationFrame(() => { crRaf = 0; drawCrop(); }); }
 
 function drawCrop() {
   const c = $('cc'), wrap = $('crWrap');
   if (!items.length || $('crPane').hidden) return;
-  const ref = items[Math.min(1, items.length - 1)];
+  crIdx = Math.max(0, Math.min(items.length - 1, crIdx));
+  const ref = items[crIdx], n = items.length;
+  // intestazione tolta da tutte tranne la prima, barra in basso da tutte tranne l'ultima
+  const cutTop = crIdx > 0, cutBot = crIdx < n - 1;
+  $('crWhich').innerHTML = `<b>Immagine ${crIdx + 1} di ${n}</b><br>Il ritaglio vale per tutte le immagini`;
+  $('crPrev').disabled = crIdx === 0; $('crNext').disabled = crIdx === n - 1;
   const dpr = devicePixelRatio || 1, aw = wrap.clientWidth, ah = wrap.clientHeight;
   // il canvas occupa tutto il riquadro: l'immagine al centro, le etichette di lato se c'è spazio
   const k = Math.min((aw - 8) / ref.w, (ah - 8) / ref.h), cw = ref.w * k, ch = ref.h * k;
@@ -992,16 +1000,18 @@ function drawCrop() {
   x.drawImage(ref.src, X0, Y0, IW, ch * dpr);
   // zone tolte, scurite
   x.fillStyle = 'rgba(11,31,75,.66)';
-  x.fillRect(X0, Y0, IW, draft.top * K);
-  x.fillRect(X0, Y0 + (ref.h - draft.bot) * K, IW, draft.bot * K);
+  if (cutTop) x.fillRect(X0, Y0, IW, draft.top * K);
+  if (cutBot) x.fillRect(X0, Y0 + (ref.h - draft.bot) * K, IW, draft.bot * K);
   x.font = `700 ${12 * dpr}px "Red Hat Text",sans-serif`;
   const pwOf = l => x.measureText(l).width + 20 * dpr;
-  const side = ox * dpr - 10 * dpr >= Math.max(pwOf('Intestazione'), pwOf('Barra in basso'));
+  const side = ox * dpr - 10 * dpr >= Math.max(pwOf('Intestazione (qui resta)'), pwOf('Barra in basso (qui resta)'));
   // linee con etichetta: a destra dell'immagine se c'è spazio, altrimenti dentro, sempre visibile
   const line = (which, ly) => {
     const act = crSel === which, y = Y0 + ly * K;
     x.fillStyle = '#e0115f'; x.fillRect(X0, y - (act ? 2 : 1) * dpr, side ? W - X0 - 4 * dpr : IW, (act ? 4 : 2) * dpr);
-    const label = side ? (which === 'top' ? 'Intestazione' : 'Barra in basso') : (which === 'top' ? 'Intestazione ▾' : 'Barra ▴');
+    const kept = which === 'top' ? !cutTop : !cutBot;
+    const label = side ? (which === 'top' ? 'Intestazione' : 'Barra in basso') + (kept ? ' (qui resta)' : '')
+      : kept ? 'Qui resta' : (which === 'top' ? 'Intestazione ▾' : 'Barra ▴');
     const pw = Math.min(pwOf(label), side ? 1e9 : IW - 8 * dpr), ph = 26 * dpr;
     let px, py;
     if (side) { px = W - pw - 4 * dpr; py = y - ph / 2; }
@@ -1024,7 +1034,7 @@ function drawCrop() {
   $('crCancel').disabled = !pend || crBusy;
   const ap = $('crApply'); ap.disabled = !pend || crBusy;
   ap.classList.toggle('done', !pend && !crBusy);
-  ap.textContent = crBusy ? 'Applico…' : pend ? 'Applica ritaglio' : '✓ Ritaglio applicato';
+  ap.textContent = crBusy ? 'Applico…' : pend ? 'Applica ritaglio' : '✓ Applicato';
 }
 
 // lente: striscia ingrandita intorno alla linea che si sta trascinando
@@ -1044,7 +1054,7 @@ function drawLoupe() {
 }
 
 function crSet(which, v) {
-  const H = items[Math.min(1, items.length - 1)].h;
+  const H = Math.min(...items.map(it => it.h));
   v = Math.round(Math.max(0, Math.min(H * 0.45, v)));
   if (which === 'top') draft.top = v; else draft.bot = v;
   draft.auto = false; crRedraw();
@@ -1109,7 +1119,9 @@ async function applyCrop(thenPane) {
   $('crNone').onclick = () => { draft = { top: 0, bot: 0, auto: false }; crRedraw(); };
   $('crCancel').onclick = () => { draft = { ...crop }; crRedraw(); };
   $('crApply').onclick = () => applyCrop('pv');
-  $('edCrop').onclick = () => { closeEd(true); showPane('cr'); };
+  $('edCrop').onclick = () => { const j = ed.i; closeEd(true); crIdx = j + 1; showPane('cr'); };
+  $('crPrev').onclick = () => { crIdx--; crRedraw(); };
+  $('crNext').onclick = () => { crIdx++; crRedraw(); };
   addEventListener('resize', () => { if (pane === 'cr' && step === 2) drawCrop(); });
 }
 
