@@ -46,7 +46,7 @@ button,label{touch-action:manipulation}
 .navbar .r{display:flex;gap:8px;margin-left:auto}
 .navbar .btn{white-space:nowrap;padding:0 14px}
 .seg{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px}
-.seg button{flex:1;border:0;background:none;color:var(--ink);font:600 15px "Red Hat Text",sans-serif;min-height:40px;border-radius:9px;cursor:pointer;padding:0 8px}
+.seg button{flex:1;border:0;background:none;color:var(--ink);font:600 14px "Red Hat Text",sans-serif;min-height:40px;border-radius:9px;cursor:pointer;padding:0 8px}
 .seg button[aria-selected=true]{background:var(--band);color:#fff}
 :root[data-theme=dark] .seg button[aria-selected=true]{background:var(--acc)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-selected=true]{background:var(--acc)}}
@@ -122,6 +122,12 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-off
 .sq{min-width:44px;height:44px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;font:700 18px "Red Hat Text",sans-serif;cursor:pointer}
 .sq:disabled{opacity:.35}
 .sq{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.crWrap{position:relative;min-height:0;display:grid;place-items:center;overflow:hidden;border-radius:12px;background:#8882}
+#cc{display:block;touch-action:none;cursor:ns-resize;max-width:100%}
+#cl{position:absolute;left:8px;width:calc(100% - 16px);height:min(130px,40%);border-radius:10px;border:2px solid var(--acc);box-shadow:0 6px 20px #0007;pointer-events:none;background:#000}
+.crBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.crBar div{display:flex;gap:8px;flex-wrap:wrap}
+.crInfo{color:var(--mute);font-size:14px}
 .sq.hold{background:var(--acc);color:#fff;border-color:var(--acc)}
 .opts{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;font-size:14px}
 .opts label{min-height:36px!important}
@@ -180,18 +186,23 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-off
 <div class="seg" role="tablist">
 <button id="pvTab" role="tab" aria-selected="true">Anteprima</button>
 <button id="jnTab" role="tab" aria-selected="false">Giunzioni</button>
+<button id="crTab" role="tab" aria-selected="false">Ritaglia</button>
 <button id="imTab" role="tab" aria-selected="false">Immagini</button>
 </div>
 <div class="pane" id="pvPane">
 <div class="opts">
 <label><input type="checkbox" id="optMarks" checked> Mostra giunzioni</label>
-<label><input type="checkbox" id="optBars" checked> Togli barre fisse</label>
 </div>
 <div class="prev" id="prev"><div id="pw"><canvas id="pc"></canvas></div></div>
 </div>
 <div class="pane" id="jnPane" hidden>
 <p class="hint">Se in un punto vedi righe doppie o tagliate, tocca la giunzione e allinea le due immagini col dito.</p>
 <div class="joins scrollY" id="joins"></div>
+</div>
+<div class="pane" id="crPane" hidden>
+<p class="hint">Trascina le linee rosa per togliere intestazione e barra in basso che si ripetono.</p>
+<div class="crWrap" id="crWrap"><canvas id="cc" aria-label="Ritaglio di intestazione e barra in basso"></canvas><canvas id="cl" hidden></canvas></div>
+<div class="crBar"><span class="crInfo" id="crInfo"></span><div><button class="btn alt" id="crNone">Nessun ritaglio</button><button class="btn alt" id="crAuto">Automatico</button></div></div>
 </div>
 <div class="pane" id="imPane" hidden>
 <div class="bar" style="margin:0"><span class="hint" id="srcTitle">Immagini</span>
@@ -224,7 +235,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-off
 <p class="hint">Trascina in su o in giù finché il testo nella fascia rosa è nitido, senza scritte doppie. Le frecce: un tocco sposta di un pixel, tenendole premute scorre sempre più veloce.</p>
 <div class="edView"><canvas id="ec" aria-label="Allineamento delle due immagini"></canvas><span class="edGrip">trascina ↕</span></div>
 <div class="edCtl">
-<div><button class="sq" id="edUp" aria-label="Sposta su di 1 pixel">▲</button><button class="sq" id="edDn" aria-label="Sposta giù di 1 pixel">▼</button><button class="btn alt" id="edAuto">Automatico</button></div>
+<div><button class="sq" id="edUp" aria-label="Sposta su di 1 pixel">▲</button><button class="sq" id="edDn" aria-label="Sposta giù di 1 pixel">▼</button><button class="btn alt" id="edAuto">Automatico</button><button class="btn alt" id="edCrop">✂ Ritaglia</button></div>
 <div><button class="sq" id="edPrev" aria-label="Giunzione precedente">‹</button><button class="sq" id="edNext" aria-label="Giunzione successiva">›</button><button class="btn alt" id="edCancel">Annulla</button><button class="btn" id="edOk">Fatto</button></div>
 </div>
 </div>
@@ -236,6 +247,7 @@ const $ = i => document.getElementById(i);
 const SW = 96;               // colonne della firma per riga
 const MAXCANVAS = 16000000;  // limite area canvas di Safari iOS
 let mode = 'img';
+let crop = { top: 0, bot: 0, auto: true }; // parti da togliere (pixel) in alto dalle immagini successive e in basso dalle precedenti
 let items = [];              // {name, src(drawable), w, h, thumb, sig, tex}
 let joins = [];              // {s, auto, score, hdr, ftr, q}
 let outBlob = null, outUrl = null;
@@ -269,12 +281,14 @@ function go(n) {
 let pane = 'pv';
 function showPane(p) {
   pane = p;
-  ['pv', 'jn', 'im'].forEach(k => { $(k + 'Pane').hidden = k !== p; $(k + 'Tab').setAttribute('aria-selected', k === p); });
+  ['pv', 'jn', 'cr', 'im'].forEach(k => { $(k + 'Pane').hidden = k !== p; $(k + 'Tab').setAttribute('aria-selected', k === p); });
   if (p === 'jn') renderJoins();
+  if (p === 'cr') requestAnimationFrame(drawCrop);
 }
 $('pvTab').onclick = () => showPane('pv');
 $('jnTab').onclick = () => showPane('jn');
 $('imTab').onclick = () => showPane('im');
+$('crTab').onclick = () => showPane('cr');
 $('st1').onclick = () => go(1);
 $('st2').onclick = () => go(2);
 $('st3').onclick = () => go(3);
@@ -366,7 +380,7 @@ function scoreAt(a, b, s, hdr, ftr, rows, cs, cap) {
   if (hi - lo < 8) return null;
   // righe informative di A nell'intervallo
   let i0 = lowerBound(rows, lo), i1 = lowerBound(rows, hi);
-  const n = i1 - i0; if (n < 6) return null;
+  const n = i1 - i0; if (n < 12) return null;
   const step = Math.max(1, Math.floor(n / cap));
   let sum = 0, cnt = 0;
   for (let i = i0; i < i1; i += step) { const y = rows[i]; sum += Math.min(40, rowDiff(a.sig, y, b.sig, y - s, cs)); cnt++; }
@@ -374,18 +388,20 @@ function scoreAt(a, b, s, hdr, ftr, rows, cs, cap) {
 }
 function lowerBound(arr, v) { let l = 0, h = arr.length; while (l < h) { const m = (l + h) >> 1; if (arr[m] < v) l = m + 1; else h = m; } return l; }
 
-function match(a, b) {
-  const { hdr, ftr } = bars(a, b);
+function match(a, b, noCrop) {
+  const bb = bars(a, b);
+  const hdr = noCrop ? bb.hdr : Math.max(bb.hdr, crop.top), ftr = noCrop ? bb.ftr : Math.max(bb.ftr, crop.bot);
   const rows = [];
   for (let y = hdr; y < a.h - ftr; y++) if (a.tex[y] > 1.5) rows.push(y);
-  const maxS = a.h - ftr - hdr - 16;
+  const minL = Math.max(48, Math.round(a.h * 0.05));   // sotto questa sovrapposizione il confronto non è affidabile
+  const maxS = a.h - ftr - hdr - minL;
   const noOverlap = Math.max(1, a.h - ftr - hdr);
   if (rows.length < 6 || maxS < 2) return { s: noOverlap, score: 99, hdr, ftr, q: 'none' };
   const cands = [];
   for (let s = 2; s <= maxS; s++) {
     const r = scoreAt(a, b, s, hdr, ftr, rows, 2, 120);
     if (!r) continue;
-    cands.push([r.adj, s]);
+    cands.push([r.adj, s, r.score]);
   }
   cands.sort((p, q) => p[0] - q[0]);
   const picked = [];
@@ -397,8 +413,12 @@ function match(a, b) {
       if (r && (!best || r.adj < best.adj)) best = { ...r, s };
     }
   }
-  if (!best || best.score > 14) return { s: noOverlap, score: best ? best.score : 99, hdr, ftr, q: 'none' };
-  return { s: best.s, score: best.score, hdr, ftr, q: best.score < 6 ? 'ok' : 'check' };
+  // quanto la posizione migliore si stacca dalle altre (sfondi fermi, barre semitrasparenti)
+  const sc = cands.map(c => c[2]).sort((x, y) => x - y), med = sc[sc.length >> 1] || 99;
+  const ratio = best ? best.score / med : 1;
+  const q = !best ? 'none' : best.score < 6 ? 'ok' : (best.score <= 14 && ratio < 0.6) || ratio < 0.45 ? 'check' : 'none';
+  if (q === 'none') return { s: noOverlap, score: best ? best.score : 99, hdr, ftr, q, ratio, bs: best ? best.s : 0 };
+  return { s: best.s, score: best.score, hdr, ftr, q, ratio, bs: best.s };
 }
 
 /* ---------- segmenti da comporre ---------- */
@@ -415,14 +435,13 @@ function bestCut(a, b, s, lo, hi) {
 }
 
 function segments() {
-  const keep = $('optBars').checked;
   const segs = []; let top = 0;
   for (let i = 0; i < items.length; i++) {
     const a = items[i];
     let bot = a.h, nextTop = 0;
     if (i < items.length - 1) {
       const j = joins[i], b = items[i + 1];
-      const hdr = keep ? j.hdr : 0, ftr = keep ? j.ftr : 0;
+      const hdr = j.hdr, ftr = j.ftr;
       const { lo, hi } = range(a, b, j.s, hdr, ftr);
       let cut = lo < hi ? bestCut(a, b, j.s, lo, hi) : a.h - ftr;
       cut = Math.min(a.h, Math.max(top + 1, cut));
@@ -509,7 +528,7 @@ function renderJoins() {
 
 /* ---------- pannello di allineamento ---------- */
 const ed = { i: 0, orig: 0, center: 0, drag: null };
-function edBars(j) { const keep = $('optBars').checked; return { hdr: keep ? j.hdr : 0, ftr: keep ? j.ftr : 0 }; }
+function edBars(j) { return { hdr: j.hdr, ftr: j.ftr }; }
 
 function openEd(i) {
   ed.i = i; ed.orig = joins[i].s;
@@ -625,6 +644,49 @@ function renderStrip() {
 
 }
 
+// Le righe in alto della seconda immagine (e in basso della prima) che non coincidono con il contenuto
+// sono intestazioni o barre semitrasparenti: vanno tolte.
+function residualCrop(a, b, s) {
+  const win = 24, need = Math.ceil(win * 0.85);
+  const ok = (ya, yb) => ya >= 0 && yb >= 0 && ya < a.h && yb < b.h && rowDiff(a.sig, ya, b.sig, yb, 1) < 7;
+  let top = null, bot = null;
+  for (let r = 0; r < b.h * 0.4 && r + s + win < a.h; r++) {
+    let c = 0; for (let k = 0; k < win; k++) if (ok(r + k + s, r + k)) c++;
+    if (c >= need) { top = r; break; }
+  }
+  for (let k0 = 0; k0 < a.h * 0.35; k0++) {
+    const y1 = a.h - 1 - k0; if (y1 - win - s < 0) break;
+    let c = 0; for (let k = 0; k < win; k++) if (ok(y1 - k, y1 - k - s)) c++;
+    if (c >= need) { bot = k0; break; }
+  }
+  return { top, bot };
+}
+async function estimateCrop() {
+  const n = items.length, tops = [], bots = [];
+  if (n < 2) { crop.top = crop.bot = 0; return; }
+  const list = items.every(it => /\d/.test(it.name)) ? [...items].sort(natural) : items;
+  for (let i = 0; i < n - 1; i++) {
+    status('Cerco intestazioni e barre da togliere…', i / (n - 1)); await tick();
+    const a = list[i], b = list[i + 1];
+    const m1 = match(a, b, true), m2 = match(b, a, true);
+    const [x, y, m] = m1.ratio <= m2.ratio ? [a, b, m1] : [b, a, m2];
+    if (m.ratio > 0.85 || m.bs < 8) continue;
+    const r = residualCrop(x, y, m.bs);
+    if (r.top != null) tops.push(r.top);
+    if (r.bot != null) bots.push(r.bot);
+  }
+  const med = v => v.length ? v.sort((p, q) => p - q)[v.length >> 1] : 0;
+  const H = items[0].h;
+  crop.top = Math.min(Math.round(H * 0.4), med(tops) ? med(tops) + 3 : 0);
+  crop.bot = Math.min(Math.round(H * 0.35), med(bots) ? med(bots) + 3 : 0);
+}
+// analisi completa: ritaglio, ordine, giunzioni
+async function analyze() {
+  if (crop.auto) await estimateCrop();
+  await autoOrder();
+  await rebuild();
+}
+
 const natural = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
 async function autoOrder() {
   // 1) ordine di scatto: i nomi IMG_1234 crescono nel tempo
@@ -640,17 +702,16 @@ async function autoOrder() {
   const good = (i, j) => { const m = get(i, j); return m.q !== 'none' && m.s > 4 ? m.score : Infinity; };
   let done = 0;
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) { good(i, j); if (++done % 3 === 0) { status('Cerco l\'ordine giusto…', done / (n * (n - 1))); await tick(); } }
-  let bestChain = null, bestCost = Infinity;
-  for (let st = 0; st < n; st++) {
-    const ch = [st], used = new Set(ch); let cost = 0;
-    while (ch.length < n) {
-      const l = ch[ch.length - 1]; let nx = -1, c = Infinity;
-      for (let j = 0; j < n; j++) if (!used.has(j) && good(l, j) < c) { c = good(l, j); nx = j; }
-      if (nx < 0 || c === Infinity) { cost = Infinity; break; }
-      ch.push(nx); used.add(nx); cost += c;
-    }
-    if (cost < bestCost) { bestCost = cost; bestChain = ch; }
-  }
+  // cammino che usa tutte le immagini col punteggio totale minore (ricerca con potatura)
+  const out = [...Array(n)].map((_, i) => [...Array(n).keys()].filter(j => j !== i && good(i, j) < Infinity).sort((x, y) => good(i, x) - good(i, y)));
+  let bestChain = null, bestCost = Infinity, visits = 0;
+  const used = new Array(n).fill(false), path = [];
+  const dfs = (l, cost) => {
+    if (++visits > 200000 || cost >= bestCost) return;
+    if (path.length === n) { bestCost = cost; bestChain = [...path]; return; }
+    for (const j of out[l]) if (!used[j]) { used[j] = true; path.push(j); dfs(j, cost + good(l, j)); path.pop(); used[j] = false; }
+  };
+  for (let st = 0; st < n; st++) { used[st] = true; path.push(st); dfs(st, 0); path.pop(); used[st] = false; }
   if (bestChain) items = bestChain.map(i => items[i]);
 }
 
@@ -686,11 +747,10 @@ async function addImages(files) {
       items.push({ name: f.name, ...nz, thumb: URL.createObjectURL(f), ...makeSig(nz.src, nz.w, nz.h) });
     } catch (e) { status(`Non riesco ad aprire ${f.name}.`); await new Promise(r => setTimeout(r, 1200)); }
   }
-  await autoOrder();
-  rebuild();
+  await analyze();
 }
 $('sortBtn').onclick = () => { items.sort(natural); rebuild(); };
-$('clearBtn').onclick = () => { items = []; joins = []; outBlob = null; rebuild(); };
+$('clearBtn').onclick = () => { crop = { top: 0, bot: 0, auto: true }; items = []; joins = []; outBlob = null; rebuild(); };
 
 /* ---------- registrazione schermo ---------- */
 function seek(v, t) { return new Promise(r => { const f = () => { v.removeEventListener('seeked', f); r(); }; v.addEventListener('seeked', f); v.currentTime = t; }); }
@@ -733,8 +793,8 @@ async function loadVideo(file) {
   v.removeAttribute('src'); v.load();
   kept.forEach((k, i) => { k.name = 'Fotogramma ' + (i + 1); k.video = true; k.thumb = thumbOf(k); });
   items = kept;
-  if (items.length < 2) status('Nel video non trovo uno scorrimento. Registra mentre scorri la pagina, senza fermarti.');
-  rebuild();
+  if (items.length < 2) { status('Nel video non trovo uno scorrimento. Registra mentre scorri la pagina, senza fermarti.'); rebuild(); }
+  else await analyze();
 }
 
 /* ---------- esportazione ---------- */
@@ -831,7 +891,83 @@ $('saveBtn').onclick = async () => {
 };
 
 $('optMarks').onchange = () => $('prev').classList.toggle('marks-off', !$('optMarks').checked);
-$('optBars').onchange = () => { drawPreview(); if (pane === 'jn') renderJoins(); };
+
+/* ---------- ritaglio ---------- */
+let crDrag = null, crGeo = null, crRaf = 0;
+function drawCrop() {
+  const c = $('cc'), wrap = $('crWrap');
+  if (!items.length || $('crPane').hidden) return;
+  const ref = items[Math.min(1, items.length - 1)];
+  const dpr = devicePixelRatio || 1, aw = wrap.clientWidth, ah = wrap.clientHeight;
+  const k = Math.min(aw / ref.w, ah / ref.h), cw = Math.floor(ref.w * k), ch = Math.floor(ref.h * k);
+  c.style.width = cw + 'px'; c.style.height = ch + 'px';
+  c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr);
+  crGeo = { k, ref };
+  const x = c.getContext('2d'), K = k * dpr, W = c.width;
+  x.drawImage(ref.src, 0, 0, c.width, c.height);
+  const band = (y0, y1, label, lineY) => {
+    x.fillStyle = 'rgba(11,31,75,.62)'; x.fillRect(0, y0 * K, W, (y1 - y0) * K);
+    x.fillStyle = '#e0115f'; x.fillRect(0, lineY * K - 2 * dpr, W, 4 * dpr);
+    // maniglia
+    const hx = W - 26 * dpr, hy = lineY * K;
+    x.beginPath(); x.arc(hx, hy, 14 * dpr, 0, 7); x.fill();
+    x.fillStyle = '#fff'; x.font = `700 ${13 * dpr}px "Red Hat Text",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('↕', hx, hy + dpr);
+    if ((y1 - y0) * K > 18 * dpr) { x.textAlign = 'left'; x.font = `700 ${11 * dpr}px "Red Hat Text",sans-serif`; x.fillText(label, 6 * dpr, (y0 + y1) / 2 * K); }
+  };
+  band(0, crop.top, '✂ tolto', crop.top);
+  band(ref.h - crop.bot, ref.h, '✂ tolto', ref.h - crop.bot);
+  if (crDrag) drawLoupe();
+  $('crInfo').textContent = crop.top || crop.bot ? `In alto ${crop.top} px · in basso ${crop.bot} px${crop.auto ? ' (automatico)' : ''}` : 'Nessun ritaglio';
+  $('crAuto').disabled = crop.auto;
+  $('crNone').disabled = !crop.auto && !crop.top && !crop.bot;
+}
+// lente: striscia ingrandita intorno alla linea che si sta trascinando
+function drawLoupe() {
+  const l = $('cl'), ref = crGeo.ref, dpr = devicePixelRatio || 1;
+  l.hidden = false;
+  if (crDrag === 'top') { l.style.top = ''; l.style.bottom = '8px'; } else { l.style.bottom = ''; l.style.top = '8px'; }
+  const cw = l.clientWidth, ch = l.clientHeight; l.width = Math.round(cw * dpr); l.height = Math.round(ch * dpr);
+  const x = l.getContext('2d'), k = l.width / ref.w, rows = l.height / k;
+  const ly = crDrag === 'top' ? crop.top : ref.h - crop.bot, y0 = ly - rows / 2;
+  x.fillStyle = '#000'; x.fillRect(0, 0, l.width, l.height);
+  const s0 = Math.max(0, y0), s1 = Math.min(ref.h, y0 + rows);
+  if (s1 > s0) x.drawImage(ref.src, 0, s0, ref.w, s1 - s0, 0, (s0 - y0) * k, l.width, (s1 - s0) * k);
+  x.fillStyle = 'rgba(11,31,75,.62)';
+  if (crDrag === 'top') x.fillRect(0, 0, l.width, l.height / 2); else x.fillRect(0, l.height / 2, l.width, l.height / 2);
+  x.fillStyle = '#e0115f'; x.fillRect(0, l.height / 2 - 1.5 * dpr, l.width, 3 * dpr);
+}
+{
+  const c = $('cc');
+  const yOf = e => { const r = c.getBoundingClientRect(); return (e.clientY - r.top) / crGeo.k; };
+  c.addEventListener('pointerdown', e => {
+    if (!crGeo) return;
+    e.preventDefault(); c.setPointerCapture(e.pointerId);
+    const y = yOf(e), H = crGeo.ref.h;
+    crDrag = Math.abs(y - crop.top) <= Math.abs(y - (H - crop.bot)) ? 'top' : 'bot';
+    c.dispatchEvent(new PointerEvent('pointermove', e));
+  });
+  c.addEventListener('pointermove', e => {
+    if (!crDrag) return;
+    const y = yOf(e), H = crGeo.ref.h;
+    if (crDrag === 'top') crop.top = Math.round(Math.max(0, Math.min(H * 0.45, y)));
+    else crop.bot = Math.round(Math.max(0, Math.min(H * 0.45, H - y)));
+    crop.auto = false;
+    if (!crRaf) crRaf = requestAnimationFrame(() => { crRaf = 0; drawCrop(); });
+  });
+  const end = () => { if (!crDrag) return; crDrag = null; $('cl').hidden = true; reCrop(); };
+  c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+  let busy = false;
+  async function reCrop() {
+    if (busy) return; busy = true;
+    try { await analyze(); } finally { busy = false; }
+    if (pane === 'cr') drawCrop();
+  }
+  $('crAuto').onclick = () => { crop.auto = true; reCrop(); };
+  $('crNone').onclick = () => { crop = { top: 0, bot: 0, auto: false }; drawCrop(); reCrop(); };
+  $('edCrop').onclick = () => { closeEd(true); showPane('cr'); };
+  addEventListener('resize', () => { if (pane === 'cr' && step === 2) drawCrop(); });
+}
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
