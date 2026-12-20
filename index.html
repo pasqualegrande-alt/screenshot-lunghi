@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Screenshot lunghi</title>
+<meta name="description" content="Unisce più screenshot, o una registrazione dello schermo, in un'unica immagine verticale. Tutto avviene sul telefono.">
+<meta name="theme-color" content="#0b1f4b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Screenshot">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<style>
+@font-face{font-family:"Red Hat Display";font-weight:700;font-display:swap;src:url(fonts/red-hat-display-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Red Hat Display";font-weight:800;font-display:swap;src:url(fonts/red-hat-display-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"Red Hat Text";font-weight:400;font-display:swap;src:url(fonts/red-hat-text-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Red Hat Text";font-weight:500;font-display:swap;src:url(fonts/red-hat-text-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Red Hat Text";font-weight:700;font-display:swap;src:url(fonts/red-hat-text-latin-700-normal.woff2) format("woff2")}
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1d42);--ink:light-dark(#0b1f4b,#e8ecf7);--mute:light-dark(#4a5878,#a5b0cc);--line:light-dark(#d5dbe8,#24345f);--band:#0b1f4b;--acc:#e0115f;--accInk:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,label{touch-action:manipulation}
+#outImg{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+.app{height:100dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:'t' 's' 'm' 'n';max-width:900px;margin:0 auto}
+.top{grid-area:t}#status{grid-area:s}.stage{grid-area:m}.navbar{grid-area:n}
+.top{background:var(--band);color:#fff;padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.top h1{font-size:24px;font-weight:800}
+.stepper{display:flex;gap:4px;list-style:none;margin:0;padding:0}
+.stepper button{display:flex;align-items:center;gap:6px;background:none;border:0;color:#aeb8d6;font:600 14px "Red Hat Text",sans-serif;min-height:36px;padding:0 6px;cursor:pointer}
+.stepper button i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid #aeb8d6;font-size:12px;font-weight:700}
+.stepper button[aria-current=step]{color:#fff}
+.stepper button[aria-current=step] i{background:var(--acc);border-color:var(--acc);color:#fff}
+.stepper button.done i{background:#fff;border-color:#fff;color:var(--band)}
+.stepper button:disabled{opacity:.5;cursor:default}
+@media(max-width:420px){.stepper span{display:none}.stepper button[aria-current=step] span{display:inline}}
+.stage{overflow:hidden;position:relative;display:grid;grid-template-rows:minmax(0,1fr);padding:0;gap:0;max-width:none;margin:0}
+.step{min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;padding:12px 16px}
+.step1{overflow:auto;display:block}
+.step1>*+*{margin-top:14px}
+.navbar{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--panel)}
+.navbar .r{display:flex;gap:8px;margin-left:auto}
+.navbar .btn{white-space:nowrap;padding:0 14px}
+.seg{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{flex:1;border:0;background:none;color:var(--ink);font:600 15px "Red Hat Text",sans-serif;min-height:40px;border-radius:9px;cursor:pointer;padding:0 8px}
+.seg button[aria-selected=true]{background:var(--band);color:#fff}
+:root[data-theme=dark] .seg button[aria-selected=true]{background:var(--acc)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-selected=true]{background:var(--acc)}}
+.pane{display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px;min-height:0}
+.scrollY{overflow:auto;min-height:0;-webkit-overflow-scrolling:touch}
+#status{padding:6px 16px;min-height:0;color:var(--mute);font-size:14px;background:var(--bg)}
+#status:empty{display:none}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+.band{background:var(--band);color:#fff;padding:28px 16px 22px}
+.band>div,main{max-width:1240px;margin:0 auto}
+.band h1{font-size:clamp(32px,6vw,48px);font-weight:800}
+.band p{margin:8px 0 0;color:#c7d0ea;max-width:62ch}
+main{padding:18px 16px 60px;display:grid;gap:18px}
+.tabs{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px;width:max-content;max-width:100%}
+.tabs button{border:0;background:none;color:var(--ink);font:600 15px "Red Hat Text",sans-serif;padding:0 16px;min-height:44px;border-radius:10px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--band);color:#fff}
+:root[data-theme=dark] .tabs button[aria-selected=true]{background:var(--acc)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .tabs button[aria-selected=true]{background:var(--acc)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px;align-items:center}
+@media(max-width:760px){.pick{grid-template-columns:minmax(0,1fr)}}
+.drop{display:grid;place-items:center;text-align:center;gap:6px;border:2px dashed var(--line);border-radius:14px;padding:28px 16px;cursor:pointer;min-height:170px}
+.drop.over{border-color:var(--acc)}
+.drop strong{font:700 20px "Red Hat Display",sans-serif}
+.drop span:not(.btn){color:var(--mute);font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--acc);color:var(--accInk);font:700 16px "Red Hat Text",sans-serif;cursor:pointer}
+.btn.alt{background:none;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+button:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.steps{margin:0;padding:0;list-style:none;display:grid;gap:10px;counter-reset:s}
+.steps li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start;counter-increment:s}
+.steps li::before{content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--band);color:#fff;display:grid;place-items:center;font:700 14px "Red Hat Display",sans-serif}
+:root[data-theme=dark] .steps li::before{background:var(--acc)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .steps li::before{background:var(--acc)}}
+.strip{display:flex;flex-wrap:wrap;gap:12px;align-content:start}
+.thumb{flex:none;width:92px;display:grid;gap:4px;font-size:13px;color:var(--mute);text-align:center}
+.thumb img{width:92px;height:150px;object-fit:cover;object-position:top;border-radius:8px;border:1px solid var(--line);background:#0002}
+.thumb .row{display:flex;justify-content:center;gap:2px}
+.thumb button{width:30px;height:32px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;cursor:pointer;font-size:14px;padding:0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.bar h2{font-size:22px}
+.bar .acts{display:flex;flex-wrap:wrap;gap:8px}
+.work{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:860px){.work{grid-template-columns:minmax(0,1fr)}}
+.prev{position:relative;overflow:auto;min-height:0;border-radius:14px;border:1px solid var(--line);background:repeating-conic-gradient(#8881 0 25%,transparent 0 50%) 0 0/20px 20px}
+.prev>div{position:relative}
+.prev canvas{display:block;width:100%;height:auto}
+.mark{position:absolute;left:0;right:0;height:0;border-top:2px dashed var(--acc);pointer-events:none}
+.mark button{position:absolute;left:6px;top:-16px;pointer-events:auto;background:var(--acc);color:#fff;border:2px solid #fff;font:700 14px "Red Hat Text",sans-serif;min-width:32px;height:32px;border-radius:16px;cursor:pointer;padding:0 8px}
+.marks-off .mark{display:none}
+.joins{display:grid;gap:10px}
+.join{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--panel);color:var(--ink);font:inherit;text-align:start;cursor:pointer;width:100%}
+.join:hover{border-color:var(--acc)}
+.join canvas{width:120px;height:90px;border-radius:8px;border:1px solid var(--line);display:block;background:#fff}
+.join .go{display:inline-block;margin-top:6px;color:var(--acc);font-weight:700;font-size:15px}
+.join b{font-family:"Red Hat Display",sans-serif}
+.join small{display:block;color:var(--mute);font-size:13px}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:9px;margin-left:6px}
+.ok{background:#14804a22;color:light-dark(#0d6b3c,#5fd69a)}
+.warn{background:#e0115f1f;color:var(--acc)}
+.sheet{position:fixed;inset:0;z-index:20;background:#070f26cc;display:grid;place-items:end center;padding:0}
+.sheetIn{background:var(--panel);color:var(--ink);width:min(560px,100%);max-height:100dvh;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:grid;gap:10px}
+@media(min-width:700px){.sheet{place-items:center;padding:20px}.sheetIn{border-radius:20px}}
+.edHead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.edHead h2{font-size:22px}
+#edInfo{color:var(--mute);font-size:14px}
+.edView{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#8883}
+#ec{display:block;width:100%;height:min(56dvh,520px);touch-action:none;cursor:grab}
+#ec:active{cursor:grabbing}
+.edGrip{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:var(--acc);color:#fff;border-radius:22px;padding:10px 6px;font:700 13px "Red Hat Text",sans-serif;pointer-events:none;writing-mode:vertical-rl;letter-spacing:.02em;box-shadow:0 2px 10px #0004}
+.edCtl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.edCtl div{display:flex;gap:6px;flex-wrap:wrap}
+.sq{min-width:44px;height:44px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;font:700 18px "Red Hat Text",sans-serif;cursor:pointer}
+.sq:disabled{opacity:.35}
+.sq{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sq.hold{background:var(--acc);color:#fff;border-color:var(--acc)}
+.opts{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;font-size:14px}
+.opts label{min-height:36px!important}
+.dot{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;margin-left:6px;padding:0 5px}
+.opts label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.opts input{width:20px;height:20px;accent-color:var(--acc)}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .15s}
+.out{display:grid;justify-items:center;padding:4px 0}
+.out img{max-width:min(100%,420px);border-radius:12px;border:1px solid var(--line)}
+.outHead{display:grid;gap:2px}
+.hint{color:var(--mute);font-size:14px;margin:0}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top">
+<h1>Screenshot lunghi</h1>
+<ol class="stepper">
+<li><button id="st1" aria-current="step"><i>1</i><span>Scegli</span></button></li>
+<li><button id="st2" disabled><i>2</i><span>Controlla</span></button></li>
+<li><button id="st3" disabled><i>3</i><span>Salva</span></button></li>
+</ol>
+</header>
+<div id="status" aria-live="polite"></div>
+
+<main class="stage">
+<section class="step step1" id="step1">
+<div class="tabs" role="tablist">
+<button id="tabImg" role="tab" aria-selected="true">Da screenshot</button>
+<button id="tabVid" role="tab" aria-selected="false">Da registrazione</button>
+</div>
+<label class="drop" id="drop">
+<input id="fileImg" type="file" accept="image/*" multiple hidden>
+<input id="fileVid" type="file" accept="video/*" hidden>
+<strong id="dropTitle">Scegli gli screenshot</strong>
+<span id="dropSub">Dal rullino, in qualsiasi ordine: la pagina li rimette in sequenza.</span>
+<span class="btn" aria-hidden="true" id="dropBtn">Apri il rullino</span>
+</label>
+<ol class="steps" id="stepsImg">
+<li>Fai uno screenshot, scorri di circa mezza schermata, fai il successivo. Lascia sempre un pezzo in comune con quello prima.</li>
+<li>Selezionali qui tutti insieme: le sovrapposizioni vengono trovate da sole.</li>
+<li>Controlla l'anteprima, sistema le giunzioni se serve, poi salva.</li>
+</ol>
+<ol class="steps" id="stepsVid" hidden>
+<li>Avvia la registrazione dal Centro di Controllo, apri la pagina e scorri lentamente, senza fermarti a metà.</li>
+<li>Ferma la registrazione e scegli qui il video.</li>
+<li>La pagina estrae i fotogrammi necessari e li unisce. Il risultato è un po' meno nitido rispetto agli screenshot.</li>
+</ol>
+<p class="hint">Le immagini restano sul telefono: non vengono caricate da nessuna parte.</p>
+</section>
+
+<section class="step" id="step2" hidden>
+<div class="seg" role="tablist">
+<button id="pvTab" role="tab" aria-selected="true">Anteprima</button>
+<button id="jnTab" role="tab" aria-selected="false">Giunzioni</button>
+<button id="imTab" role="tab" aria-selected="false">Immagini</button>
+</div>
+<div class="pane" id="pvPane">
+<div class="opts">
+<label><input type="checkbox" id="optMarks" checked> Mostra giunzioni</label>
+<label><input type="checkbox" id="optBars" checked> Togli barre fisse</label>
+</div>
+<div class="prev" id="prev"><div id="pw"><canvas id="pc"></canvas></div></div>
+</div>
+<div class="pane" id="jnPane" hidden>
+<p class="hint">Se in un punto vedi righe doppie o tagliate, tocca la giunzione e allinea le due immagini col dito.</p>
+<div class="joins scrollY" id="joins"></div>
+</div>
+<div class="pane" id="imPane" hidden>
+<div class="bar" style="margin:0"><span class="hint" id="srcTitle">Immagini</span>
+<div class="acts"><button class="btn alt" id="addBtn">Aggiungi</button><button class="btn alt" id="sortBtn">Ordina per nome</button></div></div>
+<div class="strip scrollY" id="strip"></div>
+</div>
+</section>
+
+<section class="step" id="step3" hidden>
+<div class="outHead"><p class="hint" id="outInfo"></p>
+<p class="hint">Su iPhone puoi anche tenere premuto sull'immagine e scegliere <b>Aggiungi a Foto</b>.</p></div>
+<div class="scrollY out"><img id="outImg" alt="Screenshot lungo risultante"></div>
+</section>
+</main>
+
+<nav class="navbar">
+<button class="btn alt" id="backBtn" hidden>‹ Indietro</button>
+<div class="r">
+<button class="btn alt" id="clearBtn" hidden aria-label="Ricomincia con nuove immagini">Nuova</button>
+<button class="btn" id="nextBtn" hidden>Avanti ›</button>
+<button class="btn" id="exportBtn" hidden>Crea immagine ›</button>
+<button class="btn" id="saveBtn" hidden>Salva immagine</button>
+</div>
+</nav>
+</div>
+
+<div class="sheet" id="ed" hidden role="dialog" aria-modal="true" aria-labelledby="edT">
+<div class="sheetIn">
+<div class="edHead"><h2 id="edT">Giunzione</h2><span id="edInfo"></span></div>
+<p class="hint">Trascina in su o in giù finché il testo nella fascia rosa è nitido, senza scritte doppie. Le frecce: un tocco sposta di un pixel, tenendole premute scorre sempre più veloce.</p>
+<div class="edView"><canvas id="ec" aria-label="Allineamento delle due immagini"></canvas><span class="edGrip">trascina ↕</span></div>
+<div class="edCtl">
+<div><button class="sq" id="edUp" aria-label="Sposta su di 1 pixel">▲</button><button class="sq" id="edDn" aria-label="Sposta giù di 1 pixel">▼</button><button class="btn alt" id="edAuto">Automatico</button></div>
+<div><button class="sq" id="edPrev" aria-label="Giunzione precedente">‹</button><button class="sq" id="edNext" aria-label="Giunzione successiva">›</button><button class="btn alt" id="edCancel">Annulla</button><button class="btn" id="edOk">Fatto</button></div>
+</div>
+</div>
+</div>
+
+<script>
+{
+const $ = i => document.getElementById(i);
+const SW = 96;               // colonne della firma per riga
+const MAXCANVAS = 16000000;  // limite area canvas di Safari iOS
+let mode = 'img';
+let items = [];              // {name, src(drawable), w, h, thumb, sig, tex}
+let joins = [];              // {s, auto, score, hdr, ftr, q}
+let outBlob = null, outUrl = null;
+
+const status = (t, p) => {
+  const s = $('status'); s.textContent = t || '';
+  if (p != null) { const b = document.createElement('div'); b.className = 'prog'; const i = document.createElement('i'); i.style.width = Math.round(p * 100) + '%'; b.append(i); s.append(b); }
+};
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+/* ---------- passi ---------- */
+let step = 1, outValid = false;
+function go(n) {
+  step = n;
+  [1, 2, 3].forEach(k => {
+    $('step' + k).hidden = k !== n;
+    const b = $('st' + k);
+    b.toggleAttribute('aria-current', k === n); if (k === n) b.setAttribute('aria-current', 'step');
+    b.classList.toggle('done', k < n);
+    b.disabled = k === 2 ? !items.length : k === 3 ? !outValid : false;
+  });
+  $('backBtn').hidden = n === 1;
+  $('backBtn').textContent = n === 2 ? '‹ Scegli' : '‹ Controlla';
+  $('nextBtn').hidden = !(n === 1 && items.length);
+  $('exportBtn').hidden = n !== 2;
+  $('saveBtn').hidden = n !== 3;
+  $('clearBtn').hidden = n !== 3;
+  document.querySelector('.navbar').hidden = n === 1 && !items.length;
+  if (n === 2) showPane(pane);
+}
+let pane = 'pv';
+function showPane(p) {
+  pane = p;
+  ['pv', 'jn', 'im'].forEach(k => { $(k + 'Pane').hidden = k !== p; $(k + 'Tab').setAttribute('aria-selected', k === p); });
+  if (p === 'jn') renderJoins();
+}
+$('pvTab').onclick = () => showPane('pv');
+$('jnTab').onclick = () => showPane('jn');
+$('imTab').onclick = () => showPane('im');
+$('st1').onclick = () => go(1);
+$('st2').onclick = () => go(2);
+$('st3').onclick = () => go(3);
+$('backBtn').onclick = () => go(step - 1);
+$('nextBtn').onclick = () => go(2);
+$('addBtn').onclick = () => (mode === 'img' ? $('fileImg') : $('fileVid')).click();
+
+/* ---------- modalità ---------- */
+function setMode(m) {
+  mode = m;
+  $('tabImg').setAttribute('aria-selected', m === 'img');
+  $('tabVid').setAttribute('aria-selected', m === 'vid');
+  $('stepsImg').hidden = m !== 'img'; $('stepsVid').hidden = m !== 'vid';
+  $('dropTitle').textContent = m === 'img' ? 'Scegli gli screenshot' : 'Scegli la registrazione';
+  $('dropSub').textContent = m === 'img' ? "Dal rullino, nell'ordine in cui li hai fatti. Puoi aggiungerne altri dopo." : 'Un video registrato mentre scorrevi la pagina.';
+  $('dropBtn').textContent = m === 'img' ? 'Apri il rullino' : 'Scegli il video';
+}
+$('tabImg').onclick = () => setMode('img');
+$('tabVid').onclick = () => setMode('vid');
+$('drop').addEventListener('click', e => { if (e.target.tagName !== 'INPUT') { e.preventDefault(); (mode === 'img' ? $('fileImg') : $('fileVid')).click(); } });
+$('fileImg').onchange = e => { addImages([...e.target.files]); e.target.value = ''; };
+$('fileVid').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadVideo(f); };
+const drop = $('drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('over');
+  const fs = [...e.dataTransfer.files];
+  const v = fs.find(f => f.type.startsWith('video/'));
+  if (v) { setMode('vid'); loadVideo(v); } else { setMode('img'); addImages(fs.filter(f => f.type.startsWith('image/'))); }
+});
+
+/* ---------- firma delle righe ---------- */
+function makeSig(src, w, h) {
+  // media vera per colonne (box filter) + leggera sfumatura verticale
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(src, 0, 0);
+  const d = x.getImageData(0, 0, w, h).data;
+  c.width = c.height = 0;
+  const raw = new Float32Array(SW * h), bin = new Uint16Array(w), cnt = new Float32Array(SW);
+  for (let k = 0; k < w; k++) { bin[k] = Math.min(SW - 1, Math.floor(k * SW / w)); cnt[bin[k]]++; }
+  for (let y = 0; y < h; y++) {
+    const o = y * SW, p = y * w * 4;
+    for (let k = 0; k < w; k++) { const q = p + k * 4; raw[o + bin[k]] += d[q] * .3 + d[q + 1] * .6 + d[q + 2] * .1; }
+    for (let j = 0; j < SW; j++) raw[o + j] /= cnt[j];
+  }
+  const sig = new Uint8Array(SW * h), tex = new Float32Array(h);
+  for (let y = 0; y < h; y++) {
+    const o = y * SW, u = (y > 0 ? y - 1 : y) * SW, v = (y < h - 1 ? y + 1 : y) * SW;
+    for (let j = 0; j < SW; j++) sig[o + j] = (raw[u + j] + 2 * raw[o + j] + raw[v + j]) / 4;
+  }
+  for (let y = 0; y < h; y++) {
+    let t = 0; const o = y * SW;
+    for (let k = 1; k < SW; k++) t += Math.abs(sig[o + k] - sig[o + k - 1]);
+    tex[y] = t / (SW - 1);
+  }
+  return { sig, tex };
+}
+
+function normalize(src, w, h, W) {
+  if (w === W) return { src, w, h };
+  const H = Math.round(h * W / w);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  c.getContext('2d').drawImage(src, 0, 0, W, H);
+  return { src: c, w: W, h: H };
+}
+
+/* ---------- confronto tra due immagini ---------- */
+function rowDiff(A, ya, B, yb, cs) {
+  let d = 0; const oa = ya * SW, ob = yb * SW;
+  for (let x = 0; x < SW; x += cs) d += Math.abs(A[oa + x] - B[ob + x]);
+  return d * cs / SW;
+}
+
+function bars(a, b) {
+  const Ha = a.h, Hb = b.h, H = Math.min(Ha, Hb);
+  let hdr = 0; while (hdr < H * 0.3 && rowDiff(a.sig, hdr, b.sig, hdr, 1) < 4) hdr++;
+  let ftr = 0; while (ftr < H * 0.25 && rowDiff(a.sig, Ha - 1 - ftr, b.sig, Hb - 1 - ftr, 1) < 4) ftr++;
+  return { hdr, ftr };
+}
+
+function range(a, b, s, hdr, ftr) {
+  return { lo: hdr + s, hi: Math.min(a.h - ftr, b.h - ftr + s) };
+}
+
+function scoreAt(a, b, s, hdr, ftr, rows, cs, cap) {
+  const { lo, hi } = range(a, b, s, hdr, ftr);
+  if (hi - lo < 8) return null;
+  // righe informative di A nell'intervallo
+  let i0 = lowerBound(rows, lo), i1 = lowerBound(rows, hi);
+  const n = i1 - i0; if (n < 6) return null;
+  const step = Math.max(1, Math.floor(n / cap));
+  let sum = 0, cnt = 0;
+  for (let i = i0; i < i1; i += step) { const y = rows[i]; sum += Math.min(40, rowDiff(a.sig, y, b.sig, y - s, cs)); cnt++; }
+  return { score: sum / cnt, cnt, adj: sum / cnt + 30 / Math.sqrt(cnt) };
+}
+function lowerBound(arr, v) { let l = 0, h = arr.length; while (l < h) { const m = (l + h) >> 1; if (arr[m] < v) l = m + 1; else h = m; } return l; }
+
+function match(a, b) {
+  const { hdr, ftr } = bars(a, b);
+  const rows = [];
+  for (let y = hdr; y < a.h - ftr; y++) if (a.tex[y] > 1.5) rows.push(y);
+  const maxS = a.h - ftr - hdr - 16;
+  const noOverlap = Math.max(1, a.h - ftr - hdr);
+  if (rows.length < 6 || maxS < 2) return { s: noOverlap, score: 99, hdr, ftr, q: 'none' };
+  const cands = [];
+  for (let s = 2; s <= maxS; s++) {
+    const r = scoreAt(a, b, s, hdr, ftr, rows, 2, 120);
+    if (!r) continue;
+    cands.push([r.adj, s]);
+  }
+  cands.sort((p, q) => p[0] - q[0]);
+  const picked = [];
+  for (const c of cands) { if (picked.every(p => Math.abs(p[1] - c[1]) > 6)) picked.push(c); if (picked.length >= 12) break; }
+  let best = null;
+  for (const [, s0] of picked) {
+    for (let s = Math.max(1, s0 - 2); s <= s0 + 2; s++) {
+      const r = scoreAt(a, b, s, hdr, ftr, rows, 1, 700);
+      if (r && (!best || r.adj < best.adj)) best = { ...r, s };
+    }
+  }
+  if (!best || best.score > 14) return { s: noOverlap, score: best ? best.score : 99, hdr, ftr, q: 'none' };
+  return { s: best.s, score: best.score, hdr, ftr, q: best.score < 6 ? 'ok' : 'check' };
+}
+
+/* ---------- segmenti da comporre ---------- */
+// taglia su una riga vuota e identica nelle due immagini, vicino al centro della sovrapposizione
+function bestCut(a, b, s, lo, hi) {
+  const mid = (lo + hi) / 2; let best = Math.round(mid), bc = Infinity;
+  const m = Math.max(lo, lo + 4), n = Math.min(hi, hi - 4);
+  for (let y = m; y < n; y++) {
+    const yb = y - s; if (yb < 0 || yb >= b.h) continue;
+    const c = a.tex[y] * 4 + b.tex[yb] * 4 + rowDiff(a.sig, y, b.sig, yb, 1) * 2 + Math.abs(y - mid) / (hi - lo + 1);
+    if (c < bc) { bc = c; best = y; }
+  }
+  return best;
+}
+
+function segments() {
+  const keep = $('optBars').checked;
+  const segs = []; let top = 0;
+  for (let i = 0; i < items.length; i++) {
+    const a = items[i];
+    let bot = a.h, nextTop = 0;
+    if (i < items.length - 1) {
+      const j = joins[i], b = items[i + 1];
+      const hdr = keep ? j.hdr : 0, ftr = keep ? j.ftr : 0;
+      const { lo, hi } = range(a, b, j.s, hdr, ftr);
+      let cut = lo < hi ? bestCut(a, b, j.s, lo, hi) : a.h - ftr;
+      cut = Math.min(a.h, Math.max(top + 1, cut));
+      bot = cut; nextTop = Math.max(0, Math.min(b.h - 1, cut - j.s));
+    }
+    segs.push({ i, sy: top, sh: Math.max(0, bot - top) });
+    top = nextTop;
+  }
+  return segs;
+}
+
+/* ---------- anteprima ---------- */
+function drawPreview() {
+  if (!items.length) return;
+  const W = items[0].w, pw = Math.min(420, W), k = pw / W;
+  const segs = segments();
+  const total = segs.reduce((t, s) => t + s.sh, 0);
+  const pc = $('pc'); pc.width = pw; pc.height = Math.max(1, Math.round(total * k));
+  const x = pc.getContext('2d');
+  let y = 0;
+  const prev = $('pw'); prev.querySelectorAll('.mark').forEach(m => m.remove());
+  segs.forEach((s, n) => {
+    if (s.sh > 0) x.drawImage(items[s.i].src, 0, s.sy, W, s.sh, 0, Math.round(y * k), pw, Math.ceil(s.sh * k));
+    y += s.sh;
+    if (n < segs.length - 1) {
+      const m = document.createElement('div'); m.className = 'mark';
+      m.style.top = (y / total * 100) + '%';
+      const l = document.createElement('button'); l.textContent = n + 1; l.setAttribute('aria-label', `Regola la giunzione ${n + 1}`); l.onclick = () => openEd(n); m.append(l);
+      prev.append(m);
+    }
+  });
+  $('prev').classList.toggle('marks-off', !$('optMarks').checked);
+  outValid = false; if (step === 2) $('st3').disabled = true;
+  status(`Risultato: ${W} × ${total} pixel, da ${items.length} immagini.`);
+}
+
+function joinLabel(j) {
+  if (j.s !== j.auto) return ['corretta a mano', 'ok'];
+  return j.q === 'ok' ? ['trovata', 'ok'] : j.q === 'check' ? ['da verificare', 'warn'] : ['nessuna sovrapposizione', 'warn'];
+}
+
+// disegna, nel canvas c, la zona di giunzione i così come apparirà nel risultato
+function drawSeam(c, i, span) {
+  const segs = segments(), a = items[i], b = items[i + 1], sa = segs[i], sb = segs[i + 1];
+  const W = a.w, cut = sa.sy + sa.sh, bTop = sb.sy;
+  const dpr = devicePixelRatio || 1, cw = c.clientWidth, ch = c.clientHeight;
+  c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr);
+  const x = c.getContext('2d');
+  // mostra la parte sinistra a metà larghezza: il testo si legge meglio
+  const srcW = W * 0.55, k = c.width / srcW, rows = c.height / k, half = rows / 2;
+  const a0 = Math.max(sa.sy, cut - half), b1 = Math.min(b.h, bTop + half);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  if (cut > a0) x.drawImage(a.src, 0, a0, srcW, cut - a0, 0, (half - (cut - a0)) * k, c.width, (cut - a0) * k);
+  if (b1 > bTop) x.drawImage(b.src, 0, bTop, srcW, b1 - bTop, 0, half * k, c.width, (b1 - bTop) * k);
+  x.strokeStyle = '#e0115f'; x.lineWidth = 2 * dpr; x.setLineDash([6 * dpr, 4 * dpr]);
+  x.beginPath(); x.moveTo(0, half * k); x.lineTo(c.width, half * k); x.stroke();
+}
+
+function jnLabel() {
+  const nw = joins.filter(j => j.q !== 'ok' && j.s === j.auto).length, t = $('jnTab');
+  t.textContent = 'Giunzioni';
+  if (nw) { const d = document.createElement('span'); d.className = 'dot'; d.textContent = nw; d.title = `${nw} da controllare`; t.append(d); }
+}
+function renderJoins() {
+  jnLabel();
+  const box = $('joins'); box.textContent = '';
+  joins.forEach((j, i) => {
+    const d = document.createElement('button'); d.className = 'join'; d.type = 'button';
+    d.setAttribute('aria-label', `Regola la giunzione ${i + 1}`);
+    const cv = document.createElement('canvas');
+    const t = document.createElement('div');
+    const b = document.createElement('b'); b.textContent = `Giunzione ${i + 1}`;
+    const [lab, cls] = joinLabel(j);
+    const tag = document.createElement('span'); tag.className = 'tag ' + cls; tag.textContent = lab;
+    const sm = document.createElement('small'); sm.textContent = `Tra l'immagine ${i + 1} e la ${i + 2}`;
+    const go = document.createElement('span'); go.className = 'go'; go.textContent = 'Regola ›';
+    t.append(b, tag, sm, go);
+    d.append(cv, t); d.onclick = () => openEd(i);
+    box.append(d);
+    requestAnimationFrame(() => drawSeam(cv, i));
+  });
+  if (!joins.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Aggiungi almeno un altro screenshot per unire.'; box.append(p); }
+}
+
+/* ---------- pannello di allineamento ---------- */
+const ed = { i: 0, orig: 0, center: 0, drag: null };
+function edBars(j) { const keep = $('optBars').checked; return { hdr: keep ? j.hdr : 0, ftr: keep ? j.ftr : 0 }; }
+
+function openEd(i) {
+  ed.i = i; ed.orig = joins[i].s;
+  const a = items[i], j = joins[i], { hdr, ftr } = edBars(j);
+  const aEnd = a.h - ftr, bStart = hdr + j.s;
+  ed.center = bStart < aEnd ? (bStart + aEnd) / 2 : aEnd;
+  $('ed').hidden = false;
+  $('edPrev').disabled = i === 0; $('edNext').disabled = i >= joins.length - 1;
+  $('edT').textContent = `Giunzione ${i + 1} di ${joins.length}`;
+  edDraw(); $('edOk').focus({ preventScroll: true });
+}
+function closeEd(keep) {
+  if (!keep) joins[ed.i].s = ed.orig;
+  $('ed').hidden = true;
+  drawPreview(); jnLabel(); if (pane === 'jn') renderJoins();
+}
+function edSet(v) {
+  const j = joins[ed.i];
+  j.s = Math.max(0, Math.min(items[ed.i].h, Math.round(v)));
+  if (!ed.raf) ed.raf = requestAnimationFrame(() => { ed.raf = 0; edDraw(); });
+}
+function edDraw() {
+  const i = ed.i, a = items[i], b = items[i + 1], j = joins[i], { hdr, ftr } = edBars(j);
+  const c = $('ec'), dpr = devicePixelRatio || 1, cw = c.clientWidth, ch = c.clientHeight;
+  if (c.width !== Math.round(cw * dpr)) c.width = Math.round(cw * dpr);
+  if (c.height !== Math.round(ch * dpr)) c.height = Math.round(ch * dpr);
+  const x = c.getContext('2d'), sc = a.w / cw, V = ch * sc, top = ed.center - V / 2, k = c.width / a.w;
+  x.globalAlpha = 1; x.fillStyle = '#9aa3b8'; x.fillRect(0, 0, c.width, c.height);
+  // img disegnata alle coordinate di A: riga r di img a coordinata r + off
+  const blit = (img, off, y0, y1, al) => {
+    y0 = Math.max(y0, top, off); y1 = Math.min(y1, top + V, off + img.h);
+    if (y1 <= y0) return;
+    x.globalAlpha = al;
+    x.drawImage(img.src, 0, y0 - off, img.w, y1 - y0, 0, (y0 - top) * k, c.width, (y1 - y0) * k);
+  };
+  const aEnd = a.h - ftr, bStart = hdr + j.s;
+  blit(a, 0, -1e9, aEnd, 1);
+  blit(b, j.s, bStart, aEnd, 0.5);
+  blit(b, j.s, Math.max(bStart, aEnd), 1e9, 1);
+  x.globalAlpha = 1;
+  if (bStart < aEnd) {
+    const y0 = Math.max(0, (bStart - top) * k), y1 = Math.min(c.height, (aEnd - top) * k);
+    x.fillStyle = '#e0115f'; x.fillRect(0, y0, 6 * dpr, y1 - y0); x.fillRect(c.width - 6 * dpr, y0, 6 * dpr, y1 - y0);
+  }
+  const d = j.s - j.auto;
+  $('edInfo').textContent = d === 0 ? 'Posizione automatica' : `${d > 0 ? 'Giù' : 'Su'} di ${Math.abs(d)} px rispetto all'automatico`;
+  $('edAuto').disabled = d === 0;
+}
+{
+  const c = $('ec');
+  c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); ed.drag = { y: e.clientY, s: joins[ed.i].s, sc: items[ed.i].w / c.clientWidth }; e.preventDefault(); });
+  c.addEventListener('pointermove', e => { if (ed.drag) edSet(ed.drag.s + (e.clientY - ed.drag.y) * ed.drag.sc); });
+  const up = () => { ed.drag = null; };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+  // tocco = 1 px; tenendo premuto scorre in continuo, con velocità che cresce in modo logaritmico
+  const holdBtn = (btn, dir) => {
+    let raf = 0, t0 = 0, last = 0, acc = 0, timer = 0;
+    const step = now => {
+      const t = (now - t0) / 1000, dt = (now - last) / 1000; last = now;
+      const v = 25 * (1 + 4 * Math.log(1 + t / 0.25));   // pixel al secondo
+      acc += v * dt;
+      const n = Math.floor(acc);
+      if (n) { acc -= n; edSet(joins[ed.i].s + dir * n); }
+      raf = requestAnimationFrame(step);
+    };
+    const stop = () => { clearTimeout(timer); cancelAnimationFrame(raf); raf = 0; btn.classList.remove('hold'); };
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); stop();
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      edSet(joins[ed.i].s + dir);                         // primo pixel subito
+      timer = setTimeout(() => { btn.classList.add('hold'); t0 = last = performance.now(); acc = 0; raf = requestAnimationFrame(step); }, 300);
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, stop));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+    btn.addEventListener('click', e => { if (e.detail === 0) edSet(joins[ed.i].s + dir); }); // tastiera
+  };
+  holdBtn($('edUp'), -1);
+  holdBtn($('edDn'), 1);
+  $('edAuto').onclick = () => edSet(joins[ed.i].auto);
+  $('edCancel').onclick = () => closeEd(false);
+  $('edOk').onclick = () => closeEd(true);
+  $('edPrev').onclick = () => { const n = ed.i - 1; closeEd(true); openEd(n); };
+  $('edNext').onclick = () => { const n = ed.i + 1; closeEd(true); openEd(n); };
+  $('ed').addEventListener('click', e => { if (e.target === $('ed')) closeEd(true); });
+  addEventListener('keydown', e => {
+    if ($('ed').hidden) return;
+    if (e.key === 'Escape') closeEd(false);
+    else if (e.key === 'ArrowUp') { e.preventDefault(); edSet(joins[ed.i].s - (e.shiftKey ? 10 : 1)); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); edSet(joins[ed.i].s + (e.shiftKey ? 10 : 1)); }
+  });
+  addEventListener('resize', () => { if (!$('ed').hidden) edDraw(); });
+}
+
+function renderStrip() {
+  const st = $('strip'); st.textContent = '';
+  items.forEach((it, i) => {
+    const d = document.createElement('div'); d.className = 'thumb';
+    const im = document.createElement('img'); im.src = it.thumb; im.alt = it.name;
+    const n = document.createElement('div'); n.textContent = i + 1;
+    const r = document.createElement('div'); r.className = 'row';
+    const mk = (l, a, fn) => { const b = document.createElement('button'); b.textContent = l; b.setAttribute('aria-label', a); b.onclick = fn; r.append(b); };
+    if (mode === 'img') {
+      mk('←', `Sposta ${i + 1} prima`, () => { if (i > 0) { [items[i - 1], items[i]] = [items[i], items[i - 1]]; rebuild(); } });
+      mk('→', `Sposta ${i + 1} dopo`, () => { if (i < items.length - 1) { [items[i + 1], items[i]] = [items[i], items[i + 1]]; rebuild(); } });
+    }
+    mk('✕', `Togli ${i + 1}`, () => { items.splice(i, 1); rebuild(); });
+    d.append(im, n, r); st.append(d);
+  });
+  $('sortBtn').hidden = mode !== 'img';
+  $('addBtn').textContent = mode === 'img' ? 'Aggiungi' : 'Altro video';
+  $('srcTitle').textContent = mode === 'img' ? `${items.length} screenshot` : `${items.length} fotogrammi scelti`;
+  $('imTab').textContent = 'Immagini';
+
+}
+
+const natural = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+async function autoOrder() {
+  // 1) ordine di scatto: i nomi IMG_1234 crescono nel tempo
+  if (items.every(it => /\d/.test(it.name))) items.sort(natural);
+  const n = items.length;
+  if (n < 3 || n > 12) return;
+  const pair = {}, key = (i, j) => i + '>' + j;
+  const get = (i, j) => pair[key(i, j)] || (pair[key(i, j)] = match(items[i], items[j]));
+  let allOk = true;
+  for (let i = 0; i < n - 1; i++) { status(`Controllo l'ordine…`, i / n); await tick(); if (get(i, i + 1).q === 'none') { allOk = false; break; } }
+  if (allOk) return;
+  // 2) catena migliore provando tutte le coppie
+  const good = (i, j) => { const m = get(i, j); return m.q !== 'none' && m.s > 4 ? m.score : Infinity; };
+  let done = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) { good(i, j); if (++done % 3 === 0) { status('Cerco l\'ordine giusto…', done / (n * (n - 1))); await tick(); } }
+  let bestChain = null, bestCost = Infinity;
+  for (let st = 0; st < n; st++) {
+    const ch = [st], used = new Set(ch); let cost = 0;
+    while (ch.length < n) {
+      const l = ch[ch.length - 1]; let nx = -1, c = Infinity;
+      for (let j = 0; j < n; j++) if (!used.has(j) && good(l, j) < c) { c = good(l, j); nx = j; }
+      if (nx < 0 || c === Infinity) { cost = Infinity; break; }
+      ch.push(nx); used.add(nx); cost += c;
+    }
+    if (cost < bestCost) { bestCost = cost; bestChain = ch; }
+  }
+  if (bestChain) items = bestChain.map(i => items[i]);
+}
+
+async function rebuild() {
+  renderStrip();
+  outValid = false;
+  if (!items.length) { status(''); go(1); return; }
+  joins = [];
+  for (let i = 0; i < items.length - 1; i++) {
+    status(`Cerco la sovrapposizione ${i + 1} di ${items.length - 1}…`, i / Math.max(1, items.length - 1));
+    await tick();
+    const m = match(items[i], items[i + 1]);
+    joins.push({ ...m, auto: m.s });
+  }
+  drawPreview();
+  jnLabel();
+  if (step !== 2) pane = 'pv';
+  go(2);
+}
+
+/* ---------- screenshot ---------- */
+async function addImages(files) {
+  if (!files.length) return;
+  if (mode !== 'img' || items.some(it => it.video)) items = [];
+  setMode('img');
+  for (let n = 0; n < files.length; n++) {
+    const f = files[n];
+    status(`Carico ${n + 1} di ${files.length}…`, n / files.length); await tick();
+    try {
+      const bm = await createImageBitmap(f);
+      const W = items.length ? items[0].w : bm.width;
+      const nz = normalize(bm, bm.width, bm.height, W);
+      items.push({ name: f.name, ...nz, thumb: URL.createObjectURL(f), ...makeSig(nz.src, nz.w, nz.h) });
+    } catch (e) { status(`Non riesco ad aprire ${f.name}.`); await new Promise(r => setTimeout(r, 1200)); }
+  }
+  await autoOrder();
+  rebuild();
+}
+$('sortBtn').onclick = () => { items.sort(natural); rebuild(); };
+$('clearBtn').onclick = () => { items = []; joins = []; outBlob = null; rebuild(); };
+
+/* ---------- registrazione schermo ---------- */
+function seek(v, t) { return new Promise(r => { const f = () => { v.removeEventListener('seeked', f); r(); }; v.addEventListener('seeked', f); v.currentTime = t; }); }
+
+async function loadVideo(file) {
+  setMode('vid'); items = []; joins = []; rebuild();
+  status('Apro il video…');
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto';
+  v.src = URL.createObjectURL(file);
+  try {
+    await new Promise((r, j) => { v.onloadeddata = r; v.onerror = j; });
+    try { await v.play(); v.pause(); } catch (e) {}
+  } catch (e) { status('Questo video non si apre nel browser. Prova con una registrazione dello schermo in formato MP4/MOV.'); return; }
+  const vw = v.videoWidth, vh = v.videoHeight, D = v.duration;
+  const scale = Math.min(1, 1179 / vw), W = Math.round(vw * scale), H = Math.round(vh * scale);
+  const grab = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(v, 0, 0, W, H); return { src: c, w: W, h: H, ...makeSig(c, W, H) }; };
+  const thumbOf = c => { const t = document.createElement('canvas'); t.width = 92; t.height = Math.round(92 * c.h / c.w); t.getContext('2d').drawImage(c.src, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', .7); };
+  await seek(v, 0.05);
+  let last = grab(); const kept = [last];
+  let cand = null, candS = 0;
+  const dt = 0.2;
+  for (let t = dt; t < D; t += dt) {
+    status(`Analizzo il video: ${Math.round(t / D * 100)}%`, t / D);
+    await seek(v, t);
+    const f = grab();
+    const m = match(last, f);
+    const content = last.h - m.hdr - m.ftr;
+    if (m.q !== 'none') {
+      if (m.s < 6) continue;                       // fermo
+      if (m.s >= content * 0.45) { kept.push(f); last = f; cand = null; }
+      else { cand = f; candS = m.s; }
+    } else if (cand) {                              // persa la sovrapposizione: tieni l'ultimo buono
+      kept.push(cand); last = cand; cand = null;
+      const m2 = match(last, f);
+      if (m2.q !== 'none' && m2.s >= 6) { cand = f; candS = m2.s; }
+    }
+  }
+  if (cand && candS >= 6) kept.push(cand);
+  v.removeAttribute('src'); v.load();
+  kept.forEach((k, i) => { k.name = 'Fotogramma ' + (i + 1); k.video = true; k.thumb = thumbOf(k); });
+  items = kept;
+  if (items.length < 2) status('Nel video non trovo uno scorrimento. Registra mentre scorri la pagina, senza fermarti.');
+  rebuild();
+}
+
+/* ---------- esportazione ---------- */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function chunk(type, data) {
+  const out = new Uint8Array(12 + data.length), dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  let c = 0xffffffff; for (let i = 4; i < 8 + data.length; i++) c = CRC[(c ^ out[i]) & 255] ^ (c >>> 8);
+  dv.setUint32(8 + data.length, (c ^ 0xffffffff) >>> 0);
+  return out;
+}
+
+async function encodeBigPng(segs, W, total) {
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])];
+  const ih = new Uint8Array(13), dv = new DataView(ih.buffer);
+  dv.setUint32(0, W); dv.setUint32(4, total); ih[8] = 8; ih[9] = 2;
+  parts.push(chunk('IHDR', ih));
+  const cs = new CompressionStream('deflate');
+  const zipped = new Response(cs.readable).arrayBuffer();
+  const wr = cs.writable.getWriter();
+  const c = document.createElement('canvas'); c.width = W;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  const L = 1 + W * 3;
+  let done = 0;
+  for (const s of segs) {
+    for (let y0 = 0; y0 < s.sh; y0 += 1024) {
+      const h = Math.min(1024, s.sh - y0);
+      c.height = h; x.drawImage(items[s.i].src, 0, s.sy + y0, W, h, 0, 0, W, h);
+      const d = x.getImageData(0, 0, W, h).data;
+      const buf = new Uint8Array(h * L);
+      for (let y = 0; y < h; y++) {
+        const o = y * L, p = y * W * 4;
+        buf[o] = 1; // filtro Sub
+        for (let k = 0; k < W; k++) {
+          const q = p + k * 4, r = o + 1 + k * 3;
+          if (k === 0) { buf[r] = d[q]; buf[r + 1] = d[q + 1]; buf[r + 2] = d[q + 2]; }
+          else { buf[r] = (d[q] - d[q - 4]) & 255; buf[r + 1] = (d[q + 1] - d[q - 3]) & 255; buf[r + 2] = (d[q + 2] - d[q - 2]) & 255; }
+        }
+      }
+      await wr.write(buf);
+      done += h; status(`Creo l'immagine: ${Math.round(done / total * 100)}%`, done / total); await tick();
+    }
+  }
+  await wr.close();
+  const z = new Uint8Array(await zipped);
+  for (let i = 0; i < z.length; i += 1 << 20) parts.push(chunk('IDAT', z.subarray(i, i + (1 << 20))));
+  parts.push(chunk('IEND', new Uint8Array(0)));
+  return new Blob(parts, { type: 'image/png' });
+}
+
+$('exportBtn').onclick = async () => {
+  const btn = $('exportBtn'); btn.disabled = true;
+  try {
+    const segs = segments().filter(s => s.sh > 0);
+    const W = items[0].w, total = segs.reduce((t, s) => t + s.sh, 0);
+    status('Creo l\'immagine…', 0); await tick();
+    let blob;
+    if (W * total <= MAXCANVAS) {
+      const c = document.createElement('canvas'); c.width = W; c.height = total;
+      const x = c.getContext('2d'); let y = 0;
+      for (const s of segs) { x.drawImage(items[s.i].src, 0, s.sy, W, s.sh, 0, y, W, s.sh); y += s.sh; }
+      blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      c.width = c.height = 0;
+    }
+    if (!blob) blob = await encodeBigPng(segs, W, total);
+    outBlob = blob;
+    if (outUrl) URL.revokeObjectURL(outUrl);
+    outUrl = URL.createObjectURL(blob);
+    $('outImg').src = outUrl;
+    $('outInfo').textContent = `${W} × ${total} pixel, ${(blob.size / 1048576).toFixed(1)} MB, PNG.`;
+    outValid = true;
+    status('');
+    go(3);
+  } catch (e) {
+    status('Qualcosa non ha funzionato nella creazione dell\'immagine. Prova con meno screenshot.');
+  } finally { btn.disabled = false; }
+};
+
+$('saveBtn').onclick = async () => {
+  if (!outBlob) return;
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const name = `screenshot-lungo-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`;
+  const file = new File([outBlob], name, { type: 'image/png' });
+  // su iPhone il menu Condividi offre "Salva immagine", che la mette direttamente in Foto
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); status(''); return; }
+    catch (e) { if (e && e.name === 'AbortError') { status('Salvataggio annullato.'); return; } }
+  }
+  const a = document.createElement('a'); a.href = outUrl; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  status('Immagine scaricata.');
+};
+
+$('optMarks').onchange = () => $('prev').classList.toggle('marks-off', !$('optMarks').checked);
+$('optBars').onchange = () => { drawPreview(); if (pane === 'jn') renderJoins(); };
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
